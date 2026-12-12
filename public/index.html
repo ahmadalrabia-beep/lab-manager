@@ -19,7 +19,7 @@
     <div class="toolbar">
       <div class="tool-group"><input type="text" id="urlInput" placeholder="رابط الدرس أو الاختبار (https://...)"><button class="btn primary" onclick="sendUrl(false)">🌐 فتح للجميع</button><button class="btn purple" onclick="sendUrl(true)">🔒 وضع الاختبار</button></div>
       <div class="tool-group"><button class="btn danger" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">⏸️ قفل الشاشات</button><button class="btn success" onclick="sendGlobalCommand({ action: 'unlock' })">▶️ فتح القفل</button><button class="btn warning" onclick="resetBatch()">🔄 تصفير الجلسة</button><button class="btn danger-outline" onclick="deepCleanAll()">🧹 تنظيف عميق</button></div>
-      <div class="tool-group"><button id="muteToggleBtn" class="btn neutral" onclick="toggleGlobalMute()">🔇 الصوت: مكتوم</button><button id="whitelistToggleBtn" class="btn neutral" onclick="toggleWhitelistMode()">🛡️ الحصر: معطل</button></div>
+      <div class="tool-group"><button id="muteToggleBtn" class="btn neutral" onclick="toggleGlobalMute()">🔇 الصوت: مكتوم</button><button id="whitelistToggleBtn" class="btn neutral" onclick="toggleWhitelistMode()">🛡️ الحصر: معطل</button><button id="maintToggleBtn" class="btn neutral" onclick="toggleMaintenanceMode()">🔧 الصيانة: مغلقة</button></div>
       <div class="tool-group">
         <button class="btn primary" onclick="syncAlamthalNow()">🔄 مزامنة الأمثل</button>
         <button class="btn success" onclick="openStudentsModal()">👥 طلاب المدرسة</button>
