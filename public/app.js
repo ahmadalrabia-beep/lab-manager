@@ -31,20 +31,20 @@ ws.onopen = () => { document.getElementById('connectionStatus').textContent = '�
 ws.onclose = () => { document.getElementById('connectionStatus').textContent = 'منقطع'; };
 ws.onmessage = (e) => {
   const d = JSON.parse(e.data);
-  if (d.type === 'student_list') updateGrid(d.list);
+  if (d.type === 'student_list') { activeDevicesCache = d.list; updateGrid(d.list); }
   else if (d.type === 'student_screen') { const img = document.getElementById(`screen-${d.id}`); if (img && d.image) img.src = d.image; if (focusedStudentId === d.id && d.image) document.getElementById('focusImage').src = d.image; }
   else if (d.type === 'poll_update') renderPollResults(d.results);
   else if (d.type === 'work_submitted') { playAlarmSound(600); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#dcfce7'; b.style.color = '#166534'; b.innerHTML = `<span>📥 استلام عمل جديد: الطالب (${d.studentName}) سلّم الملف (${d.fileName})</span><button class="btn success" onclick="this.parentElement.classList.add('hidden')">تم</button>`; }
-  else if (d.type === 'hand_alert') { playAlarmSound(520); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#dbeafe'; b.style.color = '#1e40af'; b.innerHTML = `<span>🙋‍♂️ طلب مساعدة من [${d.labName} - ${d.pcName}]: (${d.studentName})</span><button class="btn primary" onclick="this.parentElement.classList.add('hidden')">تم</button>`; }
+  else if (d.type === 'hand_alert' || d.type === 'issue_alert') { playAlarmSound(520); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = d.type === 'issue_alert' ? '#fef3c7' : '#dbeafe'; b.style.color = d.type === 'issue_alert' ? '#92400e' : '#1e40af'; const msg = d.type === 'issue_alert' ? `🛠️ بلاغ عطل [${d.labName} - ${d.pcName}] من (${d.studentName}): ${d.issue}` : `🙋‍♂️ طلب مساعدة من [${d.labName} - ${d.pcName}]: (${d.studentName})`; b.innerHTML = `<span>${msg}</span><button class="btn primary" onclick="this.parentElement.classList.add('hidden')">تم</button>`; }
   else if (d.type === 'violation_alert' || d.type === 'device_disconnected') { playAlarmSound(880); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#fef2f2'; b.style.color = '#991b1b'; const text = d.type === 'device_disconnected' ? `🚨 انقطاع أو فصل الإضافة في [${d.labName} - ${d.pcName}]: (${d.studentName})` : `⚠️ تنبيه أمني [${d.labName} - ${d.pcName}]: (${d.studentName}) — ${d.url}`; b.innerHTML = `<span>${text}</span><button class="btn danger" onclick="this.parentElement.classList.add('hidden')">إغلاق</button>`; }
 };
 
 function updateGrid(list) {
   document.getElementById('deviceCount').textContent = list.length;
   document.getElementById('studentsGrid').innerHTML = list.map(s => {
-    const borderStyle = s.handRaised ? 'border: 3px solid #0284c7; box-shadow: 0 0 18px rgba(2,132,199,0.5);' : '';
-    const handTag = s.handRaised ? '<span style="background:#0284c7;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">✋ مساعدة</span>' : '<span style="color:#10b981">● متصل</span>';
-    return `<div class="card" data-devid="${s.id}" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName}</span>${handTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
+    const borderStyle = s.hasIssue ? 'border: 3px solid #f59e0b;' : (s.handRaised ? 'border: 3px solid #0284c7; box-shadow: 0 0 18px rgba(2,132,199,0.5);' : '');
+    const statusTag = s.hasIssue ? '<span style="background:#f59e0b;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">🛠️ عطل</span>' : (s.handRaised ? '<span style="background:#0284c7;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">✋ مساعدة</span>' : '<span style="color:#10b981">● متصل</span>');
+    return `<div class="card" data-devid="${s.id}" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName}</span>${statusTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
   }).join('');
   if (isSeatingMode) applySeatingPositions();
 }
