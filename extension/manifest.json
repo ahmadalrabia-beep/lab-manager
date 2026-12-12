@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dar Al-Hikma Lab & Exam Client",
-  "version": "3.2.0",
+  "version": "3.5.0",
   "description": "Classroom management, screen broadcast, timer, and exam client for Dar Al-Hikma School",
   "permissions": [
     "tabs",
@@ -23,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["ui-overlay.js", "content.js"],
+      "js": ["ui-cards.js", "ui-overlay.js", "content.js"],
       "run_at": "document_end"
     }
   ]
