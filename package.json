@@ -1,0 +1,13 @@
+{
+  "name": "chromeos-lab-manager",
+  "version": "2.1.0",
+  "description": "Classroom & Exam Center Management System for Chrome OS Flex",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.14.2"
+  }
+}
