@@ -1,6 +1,6 @@
 {
   "name": "chromeos-lab-manager",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "description": "Classroom & Exam Center Management System for Chrome OS Flex",
   "main": "electron-main.js",
   "scripts": {
