@@ -5,9 +5,7 @@ let isMutedAll = true, whitelistEnabled = false, allowedDomain = '', isScanning 
 
 function openSetupIfNotOpen() {
   const setupUrl = chrome.runtime.getURL('setup.html');
-  chrome.tabs.query({}, (tabs) => {
-    if (!tabs.some(t => t.url === setupUrl)) chrome.tabs.create({ url: setupUrl });
-  });
+  chrome.tabs.query({}, (tabs) => { if (!tabs.some(t => t.url === setupUrl)) chrome.tabs.create({ url: setupUrl }); });
 }
 
 function init() {
@@ -23,13 +21,8 @@ async function discoverAndConnect() {
   isScanning = true;
   const foundIp = await scanSubnetsForTeacher(config);
   isScanning = false;
-  if (foundIp) {
-    config.lastKnownIp = foundIp;
-    chrome.storage.local.set({ lastKnownIp: foundIp });
-    connectWebSocket(foundIp);
-  } else {
-    setTimeout(discoverAndConnect, 4000);
-  }
+  if (foundIp) { config.lastKnownIp = foundIp; chrome.storage.local.set({ lastKnownIp: foundIp }); connectWebSocket(foundIp); }
+  else setTimeout(discoverAndConnect, 4000);
 }
 
 function connectWebSocket(ip) {
@@ -47,10 +40,14 @@ function connectWebSocket(ip) {
       if (msg.examMode) { whitelistEnabled = true; try { allowedDomain = new URL(msg.url).hostname; } catch (err) {} chrome.tabs.query({}, tabs => tabs.forEach((t, i) => i === 0 ? chrome.tabs.update(t.id, { url: msg.url }) : chrome.tabs.remove(t.id))); }
       else chrome.tabs.create({ url: msg.url });
     }
-    else if (msg.action === 'lock' || msg.action === 'unlock') broadcastTabs(msg);
+    else if (msg.action === 'download_file' && config.lastKnownIp) {
+      chrome.downloads.download({ url: `http://${config.lastKnownIp}:3000/shared-file`, filename: msg.fileName, saveAs: false });
+      chrome.tabs.create({ url: `http://${config.lastKnownIp}:3000/shared-file` });
+    }
+    else if (['lock', 'unlock', 'teacher_broadcast', 'start_timer'].includes(msg.action)) broadcastTabs(msg);
     else if (msg.action === 'set_mute') { isMutedAll = msg.mute; chrome.tabs.query({}, tabs => tabs.forEach(t => chrome.tabs.update(t.id, { muted: isMutedAll }))); }
     else if (msg.action === 'set_whitelist') { whitelistEnabled = msg.enabled; try { allowedDomain = new URL(msg.allowedUrl).hostname; } catch (err) {} }
-    else if (msg.action === 'set_maintenance') { maintenanceMode = msg.enabled; }
+    else if (msg.action === 'set_maintenance') maintenanceMode = msg.enabled;
     else if (msg.action === 'high_fps') startCapture(msg.enabled ? 600 : 4000);
     else if (msg.action === 'wipe_session' || msg.action === 'wipe') wipeSession();
     else if (msg.action === 'deep_clean') deepClean();
@@ -62,9 +59,7 @@ function startCapture(ms) {
   if (captureInterval) clearInterval(captureInterval);
   captureInterval = setInterval(() => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 35 }, (img) => {
-      if (!chrome.runtime.lastError && img) ws.send(JSON.stringify({ type: 'screen_update', id: config.deviceId, image: img }));
-    });
+    chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 35 }, (img) => { if (!chrome.runtime.lastError && img) ws.send(JSON.stringify({ type: 'screen_update', id: config.deviceId, image: img })); });
   }, ms);
 }
 
@@ -72,9 +67,7 @@ function wipeSession() {
   chrome.storage.local.remove(['studentName', 'studentClass', 'civilId', 'selectedExaminee'], () => {
     Object.assign(config, { studentName: 'بانتظار التسجيل', studentClass: '', civilId: '' });
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'student_checkin', id: config.deviceId, studentName: 'بانتظار التسجيل' }));
-    chrome.browsingData.remove({ since: 0 }, { cookies: true, cache: true, formData: true, history: true, localStorage: true }, () => {
-      chrome.tabs.query({}, tabs => tabs.forEach((t, i) => i === 0 ? chrome.tabs.update(t.id, { url: 'about:blank' }) : chrome.tabs.remove(t.id)));
-    });
+    chrome.browsingData.remove({ since: 0 }, { cookies: true, cache: true, formData: true, history: true, localStorage: true }, () => chrome.tabs.query({}, tabs => tabs.forEach((t, i) => i === 0 ? chrome.tabs.update(t.id, { url: 'about:blank' }) : chrome.tabs.remove(t.id))));
   });
 }
 
@@ -90,12 +83,8 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (isMutedAll && tab.mutedInfo && !tab.mutedInfo.muted) chrome.tabs.update(tabId, { muted: true });
   if (info.url && !info.url.startsWith('chrome-extension://') && info.url !== 'about:blank') {
     if (maintenanceMode && info.url.startsWith('chrome://')) return;
-    if (isUrlRestricted(info.url, whitelistEnabled, allowedDomain)) {
-      chrome.tabs.remove(tabId);
-      if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'violation_alert', id: config.deviceId, url: info.url }));
-    } else if (ws?.readyState === WebSocket.OPEN && config.studentName && config.studentName !== 'بانتظار التسجيل') {
-      ws.send(JSON.stringify({ type: 'url_visited', id: config.deviceId, url: info.url }));
-    }
+    if (isUrlRestricted(info.url, whitelistEnabled, allowedDomain)) { chrome.tabs.remove(tabId); if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'violation_alert', id: config.deviceId, url: info.url })); }
+    else if (ws?.readyState === WebSocket.OPEN && config.studentName && config.studentName !== 'بانتظار التسجيل') ws.send(JSON.stringify({ type: 'url_visited', id: config.deviceId, url: info.url }));
   }
 });
 
@@ -103,15 +92,12 @@ chrome.windows.onCreated.addListener(win => win.incognito && chrome.windows.remo
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'reconnect') init();
+  if (msg.type === 'raise_hand_toggle' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'raise_hand', id: config.deviceId, raised: msg.raised }));
   if (msg.type === 'verify_student_request') {
     if (!config.lastKnownIp) return sendResponse({ success: false, message: 'غير متصل بسيرفر المعلم' }) || true;
     fetch(`http://${config.lastKnownIp}:3000/api/verify-student`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: msg.studentId, civilId: msg.civilId, deviceId: config.deviceId }) })
       .then(r => r.json()).then(res => {
-        if (res.success) {
-          Object.assign(config, { studentName: res.student.name, studentClass: res.student.studentClass, civilId: res.student.idNumber });
-          chrome.storage.local.set({ ...config, selectedExaminee: res.student });
-          if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'student_checkin', id: config.deviceId, ...config }));
-        }
+        if (res.success) { Object.assign(config, { studentName: res.student.name, studentClass: res.student.studentClass, civilId: res.student.idNumber }); chrome.storage.local.set({ ...config, selectedExaminee: res.student }); if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'student_checkin', id: config.deviceId, ...config })); }
         sendResponse(res);
       }).catch(() => sendResponse({ success: false, message: 'تعذر الاتصال بالسيرفر' }));
     return true;
