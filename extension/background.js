@@ -12,11 +12,21 @@ const BLOCKED_KEYWORDS = [
   'chrome://extensions', 'chrome://settings', 'chrome://flags'
 ];
 
+function openSetupIfNotOpen() {
+  const setupUrl = chrome.runtime.getURL('setup.html');
+  chrome.tabs.query({}, (tabs) => {
+    const alreadyOpen = tabs.some(t => t.url === setupUrl);
+    if (!alreadyOpen) {
+      chrome.tabs.create({ url: setupUrl });
+    }
+  });
+}
+
 function init() {
   chrome.storage.local.get(['pcName', 'deviceId', 'studentName', 'lastKnownIp'], (data) => {
     config = data;
     if (!config.pcName) {
-      chrome.tabs.create({ url: chrome.runtime.getURL('setup.html') });
+      openSetupIfNotOpen();
     } else {
       discoverAndConnect();
     }
@@ -32,27 +42,30 @@ async function discoverAndConnect() {
   if (config.lastKnownIp) candidates.push(config.lastKnownIp);
   candidates.push('127.0.0.1');
 
-  const subnets = ['192.168.1.', '192.168.8.', '192.168.0.', '10.0.0.', '172.16.0.'];
+  const subnets = ['192.168.8.', '192.168.1.', '192.168.0.', '10.0.0.', '172.16.0.'];
   for (const sub of subnets) {
     for (let i = 1; i <= 254; i++) {
       candidates.push(`${sub}${i}`);
     }
   }
 
-  for (const ip of candidates) {
+  // فحص سريع على دفعات (20 عنوان في نفس اللحظة)
+  for (let i = 0; i < candidates.length; i += 20) {
     if (ws && ws.readyState === WebSocket.OPEN) break;
-    const found = await checkServerIp(ip);
-    if (found) {
-      config.lastKnownIp = ip;
-      chrome.storage.local.set({ lastKnownIp: ip });
-      connectWebSocket(ip);
+    const batch = candidates.slice(i, i + 20);
+    const results = await Promise.all(batch.map(ip => checkServerIp(ip)));
+    const foundIp = results.find(ip => ip !== null);
+    if (foundIp) {
+      config.lastKnownIp = foundIp;
+      chrome.storage.local.set({ lastKnownIp: foundIp });
+      connectWebSocket(foundIp);
       break;
     }
   }
 
   isScanning = false;
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    setTimeout(discoverAndConnect, 5000);
+    setTimeout(discoverAndConnect, 4000);
   }
 }
 
@@ -61,12 +74,12 @@ function checkServerIp(ip) {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       controller.abort();
-      resolve(false);
-    }, 250);
+      resolve(null);
+    }, 300);
 
     fetch(`http://${ip}:3000/api/server-info`, { signal: controller.signal })
-      .then(res => res.ok ? resolve(true) : resolve(false))
-      .catch(() => resolve(false))
+      .then(res => res.ok ? resolve(ip) : resolve(null))
+      .catch(() => resolve(null))
       .finally(() => clearTimeout(timeout));
   });
 }
@@ -289,4 +302,3 @@ chrome.alarms.onAlarm.addListener(() => {
 });
 
 init();
-
