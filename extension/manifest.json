@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Dar Al-Hikma Lab & Exam Client",
-  "version": "2.7.0",
-  "description": "Classroom management and exam client for Dar Al-Hikma School",
+  "version": "3.2.0",
+  "description": "Classroom management, screen broadcast, timer, and exam client for Dar Al-Hikma School",
   "permissions": [
     "tabs",
     "activeTab",
@@ -11,7 +11,8 @@
     "browsingData",
     "alarms",
     "management",
-    "bookmarks"
+    "bookmarks",
+    "downloads"
   ],
   "host_permissions": [
     "<all_urls>"
