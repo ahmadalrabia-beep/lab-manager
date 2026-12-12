@@ -1,14 +1,7 @@
-const express = require('express');
-const http = require('http');
-const WebSocket = require('ws');
-const path = require('path');
-const store = require('./storage-manager');
-const usbNet = require('./usb-network');
-const auth = require('./auth-verifier');
-const alamthal = require('./alamthal-sync');
-const fileDist = require('./file-distributor');
-const submissions = require('./student-submissions');
-const seating = require('./seating-store');
+const express = require('express'), http = require('http'), WebSocket = require('ws'), path = require('path');
+const store = require('./storage-manager'), usbNet = require('./usb-network'), auth = require('./auth-verifier');
+const alamthal = require('./alamthal-sync'), fileDist = require('./file-distributor');
+const submissions = require('./student-submissions'), seating = require('./seating-store'), tickets = require('./tickets-store');
 
 const app = express(), server = http.createServer(app), wss = new WebSocket.Server({ server });
 app.use(express.static(path.join(__dirname, 'public')));
@@ -35,10 +28,13 @@ app.get('/shared-file', (req, res) => { const f = fileDist.getSharedFile(); f ? 
 app.post('/api/submit-work', (req, res) => { const st = students.get(req.body.deviceId); const saved = submissions.saveStudentWork(st?.studentClass, st?.studentName, st?.pcName, req.body.fileName, req.body.fileData); if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'work_submitted', studentName: st?.studentName || req.body.deviceId, fileName: saved.file })); res.json({ success: true }); });
 app.post('/api/seating', (req, res) => res.json(seating.saveSeatingPosition(req.body.deviceId, req.body.x, req.body.y)));
 app.get('/api/device-health', (req, res) => res.json(seating.getDeviceHealth()));
+app.get('/api/tickets', (req, res) => res.json(tickets.getTickets()));
+app.post('/api/tickets/resolve', (req, res) => { tickets.resolveTicket(req.body.id); res.json({ success: true }); });
+app.delete('/api/tickets', (req, res) => { tickets.clearTickets(); res.json({ success: true }); });
 
 function broadcastList() {
   if (!teacherSocket || teacherSocket.readyState !== WebSocket.OPEN) return;
-  const list = Array.from(students.entries()).map(([id, s]) => ({ id, pcName: s.pcName, labName: s.labName, studentName: s.studentName, studentClass: s.studentClass, handRaised: !!s.handRaised }));
+  const list = Array.from(students.entries()).map(([id, s]) => ({ id, pcName: s.pcName, labName: s.labName, studentName: s.studentName, studentClass: s.studentClass, handRaised: !!s.handRaised, hasIssue: !!s.hasIssue, loginTime: s.loginTime || '-' }));
   teacherSocket.send(JSON.stringify({ type: 'student_list', list }));
 }
 
@@ -47,8 +43,9 @@ wss.on('connection', (ws) => {
     try {
       const d = JSON.parse(raw);
       if (d.type === 'register_teacher') { teacherSocket = ws; broadcastList(); }
-      else if (d.type === 'register_student') { students.set(d.id, { ws, pcName: d.pcName, labName: d.labName || 'المعمل الأول', studentName: d.studentName || 'بانتظار التسجيل', studentClass: d.studentClass || '', civilId: d.civilId || '', handRaised: false }); seating.updateDeviceHealth(d.pcName, d.labName || 'المعمل الأول', 'متصل'); ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })); ws.send(JSON.stringify({ type: 'update_roster', roster: store.getSafeRoster() })); broadcastList(); }
-      else if (d.type === 'student_checkin' && students.has(d.id)) { const st = students.get(d.id); Object.assign(st, { studentName: d.studentName, studentClass: d.studentClass || '', civilId: d.civilId || '' }); broadcastList(); if (d.studentName !== 'بانتظار التسجيل') store.appendLog({ event: '✅ دخول مؤكد', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: '-' }); }
+      else if (d.type === 'register_student') { students.set(d.id, { ws, pcName: d.pcName, labName: d.labName || 'المعمل الأول', studentName: d.studentName || 'بانتظار التسجيل', studentClass: d.studentClass || '', civilId: d.civilId || '', handRaised: false, hasIssue: false, loginTime: '-' }); seating.updateDeviceHealth(d.pcName, d.labName || 'المعمل الأول', 'متصل'); ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })); ws.send(JSON.stringify({ type: 'update_roster', roster: store.getSafeRoster() })); broadcastList(); }
+      else if (d.type === 'student_checkin' && students.has(d.id)) { const st = students.get(d.id); const now = d.studentName !== 'بانتظار التسجيل' ? new Date().toLocaleTimeString('ar-SA') : '-'; Object.assign(st, { studentName: d.studentName, studentClass: d.studentClass || '', civilId: d.civilId || '', loginTime: now }); broadcastList(); if (d.studentName !== 'بانتظار التسجيل') store.appendLog({ event: '✅ دخول مؤكد', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: '-' }); }
+      else if (d.type === 'report_issue' && students.has(d.id)) { const st = students.get(d.id); st.hasIssue = true; tickets.addTicket(st.labName, st.pcName, st.studentName, d.issue); broadcastList(); if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'issue_alert', pcName: st.pcName, labName: st.labName, studentName: st.studentName, issue: d.issue })); }
       else if (d.type === 'raise_hand' && students.has(d.id)) { const st = students.get(d.id); st.handRaised = d.raised; broadcastList(); if (d.raised && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'hand_alert', pcName: st.pcName, labName: st.labName, studentName: st.studentName })); }
       else if (d.type === 'poll_answer' && students.has(d.id)) { pollResults[d.answer] = (pollResults[d.answer] || 0) + 1; if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'poll_update', results: pollResults })); }
       else if (d.type === 'url_visited' && students.has(d.id)) { const st = students.get(d.id); store.appendLog({ event: 'زيارة موقع', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: d.url }); }
