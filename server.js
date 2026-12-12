@@ -5,6 +5,7 @@ const path = require('path');
 const store = require('./storage-manager');
 const usbNet = require('./usb-network');
 const auth = require('./auth-verifier');
+const alamthal = require('./alamthal-sync');
 
 const app = express();
 const server = http.createServer(app);
@@ -17,10 +18,12 @@ let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم 
 let teacherSocket = null;
 const students = new Map();
 
-app.get('/api/server-info', (req, res) => {
-  res.json({ ip: usbNet.getLocalIP(), port: 3000, ...serverConfig, rosterCount: store.getRoster().length });
-});
+function pushRosterToAllStudents() {
+  const safe = store.getSafeRoster();
+  students.forEach(s => s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ type: 'update_roster', roster: safe })));
+}
 
+app.get('/api/server-info', (req, res) => res.json({ ip: usbNet.getLocalIP(), port: 3000, ...serverConfig, rosterCount: store.getRoster().length }));
 app.post('/api/server-config', (req, res) => {
   if (req.body.labName) serverConfig.labName = req.body.labName;
   if (req.body.teacherName) serverConfig.teacherName = req.body.teacherName;
@@ -28,9 +31,14 @@ app.post('/api/server-config', (req, res) => {
   res.json({ success: true });
 });
 
+app.post('/api/sync-alamthal', async (req, res) => {
+  const result = await alamthal.syncWithAlamthal(() => pushRosterToAllStudents());
+  res.json(result);
+});
+
 app.post('/api/verify-student', (req, res) => {
   const result = auth.verifyStudent(req.body.studentId, req.body.civilId, req.body.deviceId, students, serverConfig.teacherName);
-  if (result.alert && teacherSocket && teacherSocket.readyState === WebSocket.OPEN) {
+  if (result.alert && teacherSocket?.readyState === WebSocket.OPEN) {
     teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: result.dev?.pcName, labName: result.dev?.labName, studentName: 'تنبيه أمني', url: result.alert }));
   }
   res.json(result);
@@ -74,11 +82,7 @@ wss.on('connection', (ws) => {
         store.appendLog({ event: '⚠️ موقع محظور', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: d.url });
         if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: st.pcName, labName: st.labName, studentName: `${st.studentName} (${st.studentClass})`, url: d.url }));
       }
-      else if (d.type === 'upload_roster') {
-        store.saveRoster(d.roster);
-        const safe = store.getSafeRoster();
-        students.forEach(s => s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ type: 'update_roster', roster: safe })));
-      }
+      else if (d.type === 'upload_roster') { store.saveRoster(d.roster); pushRosterToAllStudents(); }
       else if (d.type === 'teacher_command') {
         if (d.target === 'all') students.forEach(s => (!d.labFilter || d.labFilter === 'الكل' || s.labName === d.labFilter) && s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify(d.command)));
         else if (students.has(d.target)) students.get(d.target).ws.send(JSON.stringify(d.command));
@@ -88,4 +92,6 @@ wss.on('connection', (ws) => {
   ws.on('close', () => { if (ws === teacherSocket) teacherSocket = null; else { for (const [id, s] of students.entries()) if (s.ws === ws) { students.delete(id); break; } broadcastList(); } });
 });
 
+setInterval(() => alamthal.syncWithAlamthal(() => pushRosterToAllStudents()), 60000);
+alamthal.syncWithAlamthal(() => pushRosterToAllStudents());
 server.listen(3000, '0.0.0.0');
