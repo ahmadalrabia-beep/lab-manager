@@ -10,6 +10,29 @@ fetch('/api/server-info')
   })
   .catch(() => {});
 
+async function prepareUsbFlash() {
+  try {
+    const res = await fetch('/api/usb-drives');
+    const data = await res.json();
+    if (!data.drives || data.drives.length === 0) {
+      alert('لم يتم العثور على أي فلاشة USB موصولة بالجهاز! يرجى توصيل الفلاشة والمحاولة مرة أخرى.');
+      return;
+    }
+    const drive = data.drives[0];
+    const shouldFormat = confirm(`تم اكتشاف الفلاشة (${drive}).\nهل تريد تهيئة الفلاشة (Format) أولاً قبل نسخ ملفات الإضافة؟\n(اضغط OK للتهيئة والنسخ، أو Cancel للنسخ المباشر بدون مسح الملفات)`);
+
+    const prepRes = await fetch('/api/prepare-usb', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drive, format: shouldFormat })
+    });
+    const prepData = await prepRes.json();
+    alert(prepData.message);
+  } catch (err) {
+    alert('حدث خطأ أثناء التواصل مع الفلاشة: ' + err.message);
+  }
+}
+
 ws.onopen = () => {
   document.getElementById('connectionStatus').textContent = 'متصل بالسيرفر';
   document.getElementById('connectionStatus').style.backgroundColor = '#10b981';
