@@ -92,7 +92,21 @@ wss.on('connection', (ws) => {
       }
     } catch (e) {}
   });
-  ws.on('close', () => { if (ws === teacherSocket) teacherSocket = null; else { for (const [id, s] of students.entries()) if (s.ws === ws) { students.delete(id); break; } broadcastList(); } });
+  ws.on('close', () => {
+    if (ws === teacherSocket) teacherSocket = null;
+    else {
+      for (const [id, s] of students.entries()) {
+        if (s.ws === ws) {
+          if (s.studentName && s.studentName !== 'بانتظار التسجيل') {
+            store.appendLog({ event: '🚨 انقطاع / فصل الإضافة', labName: s.labName, pcName: s.pcName, studentName: s.studentName, studentClass: s.studentClass, teacherName: serverConfig.teacherName, url: 'تم فصل الاتصال أو حذف الإضافة' });
+            if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'device_disconnected', pcName: s.pcName, labName: s.labName, studentName: `${s.studentName} (${s.studentClass})` }));
+          }
+          students.delete(id); break;
+        }
+      }
+      broadcastList();
+    }
+  });
 });
 
 setInterval(() => alamthal.syncWithAlamthal(() => pushRosterToAllStudents()), 60000);
