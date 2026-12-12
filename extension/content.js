@@ -4,19 +4,17 @@ function setupStudentFloatingTools() {
   injectStudentToolbar(() => {
     handRaised = !handRaised;
     const btn = document.getElementById('lab-hand-btn');
-    btn.textContent = handRaised ? '✋ تم طلب المساعدة' : '🙋‍♂️ طلب مساعدة';
-    btn.style.background = handRaised ? 'linear-gradient(135deg,#d97706,#f59e0b)' : 'linear-gradient(135deg,#0284c7,#38bdf8)';
+    btn.textContent = handRaised ? '✋ تم الطلب' : '🙋‍♂️ مساعدة';
+    btn.style.background = handRaised ? '#d97706' : '#0284c7';
     chrome.runtime.sendMessage({ type: 'raise_hand_toggle', raised: handRaised });
   }, (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const file = e.target.files[0]; if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      chrome.runtime.sendMessage({ type: 'submit_work_request', fileName: file.name, fileData: ev.target.result }, (res) => {
-        alert(res?.success ? '✅ تم تسليم عملك إلى مجلد المعلم بنجاح!' : '❌ تعذر تسليم الملف');
-      });
-    };
+    reader.onload = (ev) => chrome.runtime.sendMessage({ type: 'submit_work_request', fileName: file.name, fileData: ev.target.result }, (res) => alert(res?.success ? '✅ تم تسليم عملك إلى مجلد المعلم!' : '❌ فشل التسليم'));
     reader.readAsDataURL(file);
+  }, () => {
+    const issue = prompt('اكتب وصف العطل في هذا الجهاز (مثال: الفأرة لا تعمل، الكيبورد، الإنترنت بطيء):');
+    if (issue && issue.trim()) { chrome.runtime.sendMessage({ type: 'report_issue_send', issue: issue.trim() }); alert('🛠️ تم إرسال بلاغ العطل إلى مسؤول المعمل!'); }
   });
 }
 
@@ -66,8 +64,10 @@ chrome.storage.local.get(['studentName', 'examRoster', 'teacherName', 'labName',
 
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg.action === 'lock') createLabOverlay(renderLockCard(msg.message));
+  else if (msg.action === 'standby') createLabOverlay(renderStandbyCard());
   else if (msg.action === 'unlock') chrome.storage.local.get(['studentName', 'examRoster', 'teacherName', 'labName', 'pcName'], (d) => (!d.studentName || d.studentName === 'بانتظار التسجيل') ? showCheckInScreen(d.examRoster || [], d.teacherName, d.labName, d.pcName) : (removeLabOverlay(), setupStudentFloatingTools()));
-  else if (msg.action === 'teacher_broadcast') updateTeacherBroadcastOverlay(msg.image);
+  else if (msg.action === 'teacher_broadcast') updateTeacherBroadcastOverlay(msg.image, false);
+  else if (msg.action === 'whiteboard_update') updateTeacherBroadcastOverlay(msg.image, true);
   else if (msg.action === 'start_timer') { setupStudentFloatingTools(); startCountdown(msg.seconds); }
   else if (msg.action === 'whisper_msg') alert(`📩 رسالة خاصة من المعلم:\n\n${msg.text}`);
   else if (msg.action === 'start_poll') showStudentPollModal(msg.question, msg.options, (ans) => chrome.runtime.sendMessage({ type: 'poll_answer_send', answer: ans }));
