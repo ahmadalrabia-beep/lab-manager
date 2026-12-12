@@ -18,14 +18,15 @@
     </div>
     <div class="toolbar">
       <div class="tool-group"><input type="text" id="urlInput" placeholder="رابط الدرس أو الاختبار (https://...)"><button class="btn primary" onclick="sendUrl(false)">🌐 فتح للجميع</button><button class="btn purple" onclick="sendUrl(true)">🔒 وضع الاختبار</button></div>
-      <div class="tool-group"><button class="btn danger" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">⏸️ قفل الشاشات</button><button class="btn success" onclick="sendGlobalCommand({ action: 'unlock' })">▶️ فتح القفل</button><button class="btn warning" onclick="resetBatch()">🔄 تصفير الجلسة</button><button class="btn danger-outline" onclick="deepCleanAll()">🧹 تنظيف عميق</button></div>
-      <div class="tool-group"><button id="muteToggleBtn" class="btn neutral" onclick="toggleGlobalMute()">🔇 الصوت: مكتوم</button><button id="whitelistToggleBtn" class="btn neutral" onclick="toggleWhitelistMode()">🛡️ الحصر: معطل</button><button id="maintToggleBtn" class="btn neutral" onclick="toggleMaintenanceMode()">🔧 الصيانة: مغلقة</button></div>
+      <div class="tool-group"><button id="broadcastBtn" class="btn primary" onclick="toggleTeacherBroadcast()">📺 بث شاشتي للطلاب</button><button class="btn warning" onclick="startExamTimer()">⏱️ مؤقت الاختبار</button><label for="shareWorkFile" class="btn teal">📤 إرسال ملف للطلاب</label><input type="file" id="shareWorkFile" onchange="handleShareFile(event)"></div>
+      <div class="tool-group"><button class="btn danger" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">⏸️ قفل</button><button class="btn success" onclick="sendGlobalCommand({ action: 'unlock' })">▶️ فتح</button><button class="btn warning" onclick="resetBatch()">🔄 تصفير</button><button class="btn danger-outline" onclick="deepCleanAll()">🧹 تنظيف</button></div>
+      <div class="tool-group"><button id="muteToggleBtn" class="btn neutral" onclick="toggleGlobalMute()">🔇 مكتوم</button><button id="whitelistToggleBtn" class="btn neutral" onclick="toggleWhitelistMode()">🛡️ الحصر: لا</button><button id="maintToggleBtn" class="btn neutral" onclick="toggleMaintenanceMode()">🔧 الصيانة: لا</button></div>
       <div class="tool-group">
         <button class="btn primary" onclick="syncAlamthalNow()">🔄 مزامنة الأمثل</button>
         <button class="btn success" onclick="openStudentsModal()">👥 طلاب المدرسة</button>
-        <button class="btn purple" onclick="openVisitorsModal()">🧑‍💼 المختبرون الزوار</button>
-        <button class="btn warning" onclick="prepareUsbFlash()">💾 تجهيز الفلاشة</button>
-        <button class="btn dark" onclick="openLogsModal()">📊 السجل والطباعة</button>
+        <button class="btn purple" onclick="openVisitorsModal()">🧑‍💼 الزوار</button>
+        <button class="btn warning" onclick="prepareUsbFlash()">💾 الفلاشة</button>
+        <button class="btn dark" onclick="openLogsModal()">📊 السجل</button>
       </div>
     </div>
   </header>
@@ -33,8 +34,8 @@
   <main>
     <div class="stats-bar">
       <div class="stat-item">💻 الأجهزة المتصلة: <strong id="deviceCount">0</strong></div>
-      <div class="stat-item">🏫 طلاب المدرسة (الدائمون): <strong id="studentsCountDisplay">0</strong></div>
-      <div class="stat-item">🧑‍💼 المختبرون الزوار (المؤقتون): <strong id="visitorsCountDisplay">0</strong></div>
+      <div class="stat-item">🏫 طلاب المدرسة: <strong id="studentsCountDisplay">0</strong></div>
+      <div class="stat-item">🧑‍💼 المختبرون الزوار: <strong id="visitorsCountDisplay">0</strong></div>
     </div>
     <div id="studentsGrid" class="grid"></div>
   </main>
@@ -42,6 +43,6 @@
   <div id="studentsModal" class="modal hidden"><div class="modal-content logs-modal-box"><div class="modal-header"><h2>👥 قاعدة بيانات طلاب المدرسة وحضورهم (نظام الأمثل)</h2><button class="btn neutral" onclick="closeStudentsModal()">✖ إغلاق</button></div><div class="filter-bar"><input type="text" id="studentSearchInput" placeholder="ابحث بالاسم، الشعبة، أو السجل المدني..." onkeyup="filterStudentsDb()"></div><div class="table-container"><table><thead><tr><th>#</th><th>اسم الطالب الرباعي</th><th>الشعبة</th><th>السجل المدني</th><th>الحضور</th><th>إجراء</th></tr></thead><tbody id="studentsDbBody"></tbody></table></div></div></div>
   <div id="visitorsModal" class="modal hidden"><div class="modal-content logs-modal-box"><div class="modal-header"><h2>🧑‍💼 المختبرون الزوار (خارج المدرسة)</h2><div style="display:flex; gap:8px;"><label for="csvFile" class="btn teal">📥 استيراد CSV للزوار</label><input type="file" id="csvFile" accept=".csv" onchange="handleVisitorsCSV(event)"><button class="btn danger" onclick="archiveVisitorsNow()">🗄️ أرشفة وحذف الزوار</button><button class="btn neutral" onclick="closeVisitorsModal()">✖ إغلاق</button></div></div><div class="table-container"><table><thead><tr><th>#</th><th>اسم المختبر</th><th>السجل المدني</th><th>كلمة المرور</th></tr></thead><tbody id="visitorsDbBody"></tbody></table></div></div></div>
   <div id="logsModal" class="modal hidden"><div class="modal-content logs-modal-box"><div class="modal-header"><h2>📊 سجل الدخول والمواقع - مدرسة دار الحكمة</h2><div style="display:flex; gap:8px;"><button class="btn primary" onclick="window.print()">🖨️ طباعة</button><button class="btn danger-outline" onclick="clearAllLogs()">🗑️ مسح</button><button class="btn neutral" onclick="closeLogsModal()">✖ إغلاق</button></div></div><div class="filter-bar"><input type="text" id="logSearchInput" placeholder="بحث في السجل..." onkeyup="filterLogsTable()"></div><div class="table-container" id="printableReport"><table><thead><tr><th>الوقت</th><th>المعمل</th><th>الجهاز</th><th>الاسم</th><th>الشعبة/الصفة</th><th>المعلم</th><th>الحدث</th><th>الموقع</th></tr></thead><tbody id="logsTableBody"></tbody></table></div></div></div>
-  <script src="students-view.js"></script><script src="app.js"></script>
+  <script src="students-view.js"></script><script src="teacher-tools.js"></script><script src="app.js"></script>
 </body>
 </html>
