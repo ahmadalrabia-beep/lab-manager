@@ -1,6 +1,6 @@
 {
   "name": "chromeos-lab-manager",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Classroom & Exam Center Management System for Dar Al-Hikma School",
   "main": "electron-main.js",
   "scripts": {
@@ -28,6 +28,7 @@
       "storage-manager.js",
       "usb-network.js",
       "auth-verifier.js",
+      "alamthal-sync.js",
       "public/**/*",
       "extension/**/*",
       "sample-roster.csv"
