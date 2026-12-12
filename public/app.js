@@ -43,8 +43,9 @@ function updateGrid(list) {
   document.getElementById('deviceCount').textContent = list.length;
   document.getElementById('studentsGrid').innerHTML = list.map(s => {
     const borderStyle = s.hasIssue ? 'border: 3px solid #f59e0b;' : (s.handRaised ? 'border: 3px solid #0284c7; box-shadow: 0 0 18px rgba(2,132,199,0.5);' : '');
+    const starsTag = s.stars > 0 ? `<span style="background:#fef3c7;color:#b45309;padding:2px 6px;border-radius:999px;font-size:0.75rem;margin-right:4px;">⭐ ${s.stars}</span>` : '';
     const statusTag = s.hasIssue ? '<span style="background:#f59e0b;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">🛠️ عطل</span>' : (s.handRaised ? '<span style="background:#0284c7;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">✋ مساعدة</span>' : '<span style="color:#10b981">● متصل</span>');
-    return `<div class="card" data-devid="${s.id}" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName}</span>${statusTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
+    return `<div class="card" data-devid="${s.id}" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName} ${starsTag}</span>${statusTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
   }).join('');
   if (isSeatingMode) applySeatingPositions();
 }
