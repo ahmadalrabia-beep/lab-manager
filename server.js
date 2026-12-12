@@ -14,6 +14,28 @@ const wss = new WebSocket.Server({ server });
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
 
+const LOGS_FILE = path.join(os.homedir(), 'dar-alhikma-lab-logs.json');
+if (!fs.existsSync(LOGS_FILE)) {
+  fs.writeFileSync(LOGS_FILE, JSON.stringify([]), 'utf8');
+}
+
+function appendLog(entry) {
+  try {
+    const logs = JSON.parse(fs.readFileSync(LOGS_FILE, 'utf8'));
+    logs.unshift({
+      timestamp: new Date().toLocaleString('ar-SA'),
+      ...entry
+    });
+    if (logs.length > 5000) logs.length = 5000;
+    fs.writeFileSync(LOGS_FILE, JSON.stringify(logs, null, 2), 'utf8');
+  } catch (e) {}
+}
+
+let serverConfig = {
+  labName: 'المعمل الأول',
+  teacherName: 'معلم الحاسب'
+};
+
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
   for (const name of Object.keys(interfaces)) {
@@ -41,7 +63,41 @@ function copyDirRecursive(src, dest) {
 }
 
 app.get('/api/server-info', (req, res) => {
-  res.json({ ip: getLocalIP(), port: 3000 });
+  res.json({
+    ip: getLocalIP(),
+    port: 3000,
+    labName: serverConfig.labName,
+    teacherName: serverConfig.teacherName
+  });
+});
+
+app.post('/api/server-config', (req, res) => {
+  if (req.body.labName) serverConfig.labName = req.body.labName;
+  if (req.body.teacherName) serverConfig.teacherName = req.body.teacherName;
+  students.forEach((st) => {
+    if (st.ws.readyState === WebSocket.OPEN) {
+      st.ws.send(JSON.stringify({
+        type: 'teacher_info_update',
+        labName: serverConfig.labName,
+        teacherName: serverConfig.teacherName
+      }));
+    }
+  });
+  res.json({ success: true, config: serverConfig });
+});
+
+app.get('/api/logs', (req, res) => {
+  try {
+    const logs = JSON.parse(fs.readFileSync(LOGS_FILE, 'utf8'));
+    res.json(logs);
+  } catch (e) {
+    res.json([]);
+  }
+});
+
+app.delete('/api/logs', (req, res) => {
+  fs.writeFileSync(LOGS_FILE, JSON.stringify([]), 'utf8');
+  res.json({ success: true });
 });
 
 app.get('/api/usb-drives', (req, res) => {
@@ -78,24 +134,6 @@ app.post('/api/prepare-usb', (req, res) => {
   }
 });
 
-app.get('/download-extension', (req, res) => {
-  try {
-    const extPath = path.join(__dirname, 'extension').replace('app.asar', 'app.asar.unpacked');
-    const zip = new AdmZip();
-    zip.addLocalFolder(extPath, 'extension');
-    const zipBuffer = zip.toBuffer();
-
-    res.set({
-      'Content-Type': 'application/zip',
-      'Content-Disposition': 'attachment; filename="student-extension.zip"',
-      'Content-Length': zipBuffer.length
-    });
-    res.send(zipBuffer);
-  } catch (err) {
-    res.status(500).send('حدث خطأ أثناء تجهيز الإضافة: ' + err.message);
-  }
-});
-
 let teacherSocket = null;
 const students = new Map();
 let examRoster = [];
@@ -113,9 +151,16 @@ wss.on('connection', (ws) => {
         students.set(data.id, { 
           ws, 
           pcName: data.pcName || data.id,
+          labName: data.labName || 'المعمل الأول',
           studentName: data.studentName || 'بانتظار التسجيل',
+          studentClass: data.studentClass || '',
           screen: '' 
         });
+        ws.send(JSON.stringify({
+          type: 'teacher_info_update',
+          labName: serverConfig.labName,
+          teacherName: serverConfig.teacherName
+        }));
         broadcastStudentList();
         if (examRoster.length > 0) {
           ws.send(JSON.stringify({ type: 'update_roster', roster: examRoster }));
@@ -123,8 +168,35 @@ wss.on('connection', (ws) => {
       }
       else if (data.type === 'student_checkin') {
         if (students.has(data.id)) {
-          students.get(data.id).studentName = data.studentName;
+          const st = students.get(data.id);
+          st.studentName = data.studentName;
+          st.studentClass = data.studentClass || '';
           broadcastStudentList();
+          if (data.studentName !== 'بانتظار التسجيل') {
+            appendLog({
+              event: 'تسجيل دخول طالب',
+              labName: st.labName,
+              pcName: st.pcName,
+              studentName: st.studentName,
+              studentClass: st.studentClass,
+              teacherName: serverConfig.teacherName,
+              url: '-'
+            });
+          }
+        }
+      }
+      else if (data.type === 'url_visited') {
+        if (students.has(data.id)) {
+          const st = students.get(data.id);
+          appendLog({
+            event: 'زيارة موقع',
+            labName: st.labName,
+            pcName: st.pcName,
+            studentName: st.studentName,
+            studentClass: st.studentClass,
+            teacherName: serverConfig.teacherName,
+            url: data.url
+          });
         }
       }
       else if (data.type === 'screen_update') {
@@ -134,22 +206,32 @@ wss.on('connection', (ws) => {
             teacherSocket.send(JSON.stringify({
               type: 'student_screen',
               id: data.id,
-              pcName: students.get(data.id).pcName,
-              studentName: students.get(data.id).studentName,
               image: data.image
             }));
           }
         }
       }
       else if (data.type === 'violation_alert') {
-        if (teacherSocket && teacherSocket.readyState === WebSocket.OPEN && students.has(data.id)) {
+        if (students.has(data.id)) {
           const st = students.get(data.id);
-          teacherSocket.send(JSON.stringify({
-            type: 'violation_alert',
+          appendLog({
+            event: '⚠️ محاولة دخول موقع محظور',
+            labName: st.labName,
             pcName: st.pcName,
             studentName: st.studentName,
+            studentClass: st.studentClass,
+            teacherName: serverConfig.teacherName,
             url: data.url
-          }));
+          });
+          if (teacherSocket && teacherSocket.readyState === WebSocket.OPEN) {
+            teacherSocket.send(JSON.stringify({
+              type: 'violation_alert',
+              pcName: st.pcName,
+              labName: st.labName,
+              studentName: `${st.studentName} (${st.studentClass})`,
+              url: data.url
+            }));
+          }
         }
       }
       else if (data.type === 'upload_roster') {
@@ -163,8 +245,10 @@ wss.on('connection', (ws) => {
       else if (data.type === 'teacher_command') {
         if (data.target === 'all') {
           students.forEach((student) => {
-            if (student.ws.readyState === WebSocket.OPEN) {
-              student.ws.send(JSON.stringify(data.command));
+            if (!data.labFilter || data.labFilter === 'all' || student.labName === data.labFilter) {
+              if (student.ws.readyState === WebSocket.OPEN) {
+                student.ws.send(JSON.stringify(data.command));
+              }
             }
           });
         } else if (students.has(data.target)) {
@@ -199,7 +283,9 @@ function broadcastStudentList() {
     const list = Array.from(students.entries()).map(([id, info]) => ({
       id,
       pcName: info.pcName,
-      studentName: info.studentName
+      labName: info.labName,
+      studentName: info.studentName,
+      studentClass: info.studentClass
     }));
     teacherSocket.send(JSON.stringify({ type: 'student_list', list }));
   }
@@ -207,5 +293,5 @@ function broadcastStudentList() {
 
 const PORT = 3000;
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Lab Server running on http://localhost:${PORT}`);
+  console.log(`Dar Al-Hikma Lab Server running on http://localhost:${PORT}`);
 });
