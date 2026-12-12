@@ -7,24 +7,18 @@ const usbNet = require('./usb-network');
 const auth = require('./auth-verifier');
 const alamthal = require('./alamthal-sync');
 const fileDist = require('./file-distributor');
+const submissions = require('./student-submissions');
+const seating = require('./seating-store');
 
-const app = express();
-const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
-
+const app = express(), server = http.createServer(app), wss = new WebSocket.Server({ server });
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '50mb' }));
 
-let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب' };
-let teacherSocket = null;
+let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب' }, teacherSocket = null, pollResults = {};
 const students = new Map();
 
-function pushRosterToAllStudents() {
-  const safe = store.getSafeRoster();
-  students.forEach(s => s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ type: 'update_roster', roster: safe })));
-}
-
-app.get('/api/server-info', (req, res) => res.json({ ip: usbNet.getLocalIP(), port: 3000, ...serverConfig, studentsCount: store.getRoster().length, visitorsCount: store.getVisitors().length }));
+function pushRosterToAllStudents() { const safe = store.getSafeRoster(); students.forEach(s => s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ type: 'update_roster', roster: safe }))); }
+app.get('/api/server-info', (req, res) => res.json({ ip: usbNet.getLocalIP(), port: 3000, ...serverConfig, studentsCount: store.getRoster().length, visitorsCount: store.getVisitors().length, seatingMap: seating.getSeatingMap() }));
 app.post('/api/server-config', (req, res) => { if (req.body.labName) serverConfig.labName = req.body.labName; if (req.body.teacherName) serverConfig.teacherName = req.body.teacherName; students.forEach(st => st.ws.readyState === WebSocket.OPEN && st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig }))); res.json({ success: true }); });
 app.post('/api/sync-alamthal', async (req, res) => res.json(await alamthal.syncWithAlamthal(() => pushRosterToAllStudents())));
 app.get('/api/students-db', (req, res) => res.json(store.getRoster()));
@@ -36,14 +30,11 @@ app.get('/api/logs', (req, res) => res.json(store.getLogs()));
 app.delete('/api/logs', (req, res) => { store.clearLogs(); res.json({ success: true }); });
 app.get('/api/usb-drives', (req, res) => usbNet.getUsbDrives(drives => res.json({ drives })));
 app.post('/api/prepare-usb', (req, res) => usbNet.prepareUsb(req.body.drive, req.body.format, __dirname, (err, message) => err ? res.status(500).json({ success: false, message: err }) : res.json({ success: true, message })));
-
-app.post('/api/distribute-file', (req, res) => {
-  const savedName = fileDist.saveSharedFile(req.body.fileName, req.body.fileData);
-  const labFilter = req.body.labFilter || 'الكل';
-  students.forEach(s => (!labFilter || labFilter === 'الكل' || s.labName === labFilter) && s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ action: 'download_file', fileName: savedName })));
-  res.json({ success: true, fileName: savedName });
-});
+app.post('/api/distribute-file', (req, res) => { const savedName = fileDist.saveSharedFile(req.body.fileName, req.body.fileData), f = req.body.labFilter || 'الكل'; students.forEach(s => (!f || f === 'الكل' || s.labName === f) && s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ action: 'download_file', fileName: savedName }))); res.json({ success: true, fileName: savedName }); });
 app.get('/shared-file', (req, res) => { const f = fileDist.getSharedFile(); f ? res.download(f.path, f.name) : res.status(404).send('No file'); });
+app.post('/api/submit-work', (req, res) => { const st = students.get(req.body.deviceId); const saved = submissions.saveStudentWork(st?.studentClass, st?.studentName, st?.pcName, req.body.fileName, req.body.fileData); if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'work_submitted', studentName: st?.studentName || req.body.deviceId, fileName: saved.file })); res.json({ success: true }); });
+app.post('/api/seating', (req, res) => res.json(seating.saveSeatingPosition(req.body.deviceId, req.body.x, req.body.y)));
+app.get('/api/device-health', (req, res) => res.json(seating.getDeviceHealth()));
 
 function broadcastList() {
   if (!teacherSocket || teacherSocket.readyState !== WebSocket.OPEN) return;
@@ -56,20 +47,22 @@ wss.on('connection', (ws) => {
     try {
       const d = JSON.parse(raw);
       if (d.type === 'register_teacher') { teacherSocket = ws; broadcastList(); }
-      else if (d.type === 'register_student') { students.set(d.id, { ws, pcName: d.pcName, labName: d.labName || 'المعمل الأول', studentName: d.studentName || 'بانتظار التسجيل', studentClass: d.studentClass || '', civilId: d.civilId || '', handRaised: false }); ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })); ws.send(JSON.stringify({ type: 'update_roster', roster: store.getSafeRoster() })); broadcastList(); }
+      else if (d.type === 'register_student') { students.set(d.id, { ws, pcName: d.pcName, labName: d.labName || 'المعمل الأول', studentName: d.studentName || 'بانتظار التسجيل', studentClass: d.studentClass || '', civilId: d.civilId || '', handRaised: false }); seating.updateDeviceHealth(d.pcName, d.labName || 'المعمل الأول', 'متصل'); ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })); ws.send(JSON.stringify({ type: 'update_roster', roster: store.getSafeRoster() })); broadcastList(); }
       else if (d.type === 'student_checkin' && students.has(d.id)) { const st = students.get(d.id); Object.assign(st, { studentName: d.studentName, studentClass: d.studentClass || '', civilId: d.civilId || '' }); broadcastList(); if (d.studentName !== 'بانتظار التسجيل') store.appendLog({ event: '✅ دخول مؤكد', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: '-' }); }
       else if (d.type === 'raise_hand' && students.has(d.id)) { const st = students.get(d.id); st.handRaised = d.raised; broadcastList(); if (d.raised && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'hand_alert', pcName: st.pcName, labName: st.labName, studentName: st.studentName })); }
+      else if (d.type === 'poll_answer' && students.has(d.id)) { pollResults[d.answer] = (pollResults[d.answer] || 0) + 1; if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'poll_update', results: pollResults })); }
       else if (d.type === 'url_visited' && students.has(d.id)) { const st = students.get(d.id); store.appendLog({ event: 'زيارة موقع', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: d.url }); }
       else if (d.type === 'screen_update' && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'student_screen', id: d.id, image: d.image }));
       else if (d.type === 'violation_alert' && students.has(d.id)) { const st = students.get(d.id); store.appendLog({ event: '⚠️ موقع محظور', labName: st.labName, pcName: st.pcName, studentName: st.studentName, studentClass: st.studentClass, teacherName: serverConfig.teacherName, url: d.url }); if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: st.pcName, labName: st.labName, studentName: `${st.studentName} (${st.studentClass})`, url: d.url })); }
       else if (d.type === 'upload_visitors') { store.saveVisitors(d.visitors); pushRosterToAllStudents(); }
       else if (d.type === 'teacher_command') {
+        if (d.command.action === 'start_poll') pollResults = {};
         if (d.target === 'all') students.forEach(s => (!d.labFilter || d.labFilter === 'الكل' || s.labName === d.labFilter) && s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify(d.command)));
         else if (students.has(d.target)) students.get(d.target).ws.send(JSON.stringify(d.command));
       }
     } catch (e) {}
   });
-  ws.on('close', () => { if (ws === teacherSocket) teacherSocket = null; else { for (const [id, s] of students.entries()) if (s.ws === ws) { if (s.studentName && s.studentName !== 'بانتظار التسجيل' && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'device_disconnected', pcName: s.pcName, labName: s.labName, studentName: `${s.studentName} (${s.studentClass})` })); students.delete(id); break; } broadcastList(); } });
+  ws.on('close', () => { if (ws === teacherSocket) teacherSocket = null; else { for (const [id, s] of students.entries()) if (s.ws === ws) { seating.updateDeviceHealth(s.pcName, s.labName, 'غير متصل'); if (s.studentName && s.studentName !== 'بانتظار التسجيل' && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'device_disconnected', pcName: s.pcName, labName: s.labName, studentName: `${s.studentName} (${s.studentClass})` })); students.delete(id); break; } broadcastList(); } });
 });
 
 setInterval(() => alamthal.syncWithAlamthal(() => pushRosterToAllStudents()), 60000);
