@@ -1,31 +1,56 @@
-let wbDrawing = false, activeDevicesCache = [];
+let wbDrawing = false, activeDevicesCache = [], isDarkTheme = false, activeShowcaseId = null;
+
+function toggleDarkTheme() {
+  isDarkTheme = !isDarkTheme;
+  document.body.style.backgroundColor = isDarkTheme ? '#0f172a' : '#f3f4f6';
+  document.body.style.color = isDarkTheme ? '#f8fafc' : '#1e293b';
+  document.getElementById('themeToggleBtn').textContent = isDarkTheme ? '☀️ نهاري' : '🌓 ليلي';
+}
+
+function sendTickerMessage() {
+  const text = prompt('اكتب نص الإعلان أو التنبيه الذي سيظهر في أعلى شاشات الطلاب (اتركه فارغاً لإخفائه):');
+  if (text === null) return;
+  sendGlobalCommand({ action: 'ticker_msg', text: text.trim() });
+}
+
+function awardStarToFocused() {
+  if (!focusedStudentId) return;
+  ws.send(JSON.stringify({ type: 'teacher_command', target: focusedStudentId, command: { action: 'award_star' } }));
+  alert('⭐ تم منح وسام التميز وإرسال الاحتفالية لشاشة الطالب!');
+}
+
+function toggleShowcaseStudent() {
+  if (!focusedStudentId) return;
+  const btn = document.getElementById('showcaseBtn');
+  if (activeShowcaseId === focusedStudentId) {
+    activeShowcaseId = null;
+    btn.textContent = '🌟 عرض شاشته للجميع';
+    ws.send(JSON.stringify({ type: 'teacher_command', target: null, command: { action: 'showcase_student' } }));
+  } else {
+    activeShowcaseId = focusedStudentId;
+    btn.textContent = '⏹️ إيقاف عرض شاشته';
+    ws.send(JSON.stringify({ type: 'teacher_command', target: focusedStudentId, command: { action: 'showcase_student' } }));
+    alert('🌟 يتم الآن عرض شاشة هذا الطالب لبقية زملائه في المعمل!');
+  }
+}
 
 function openWhiteboardModal() {
   document.getElementById('wbModal').classList.remove('hidden');
   const canvas = document.getElementById('wbCanvas'), ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = '#1e3a8a';
-
   canvas.onmousedown = (e) => { wbDrawing = true; ctx.beginPath(); ctx.moveTo(e.offsetX, e.offsetY); };
   canvas.onmousemove = (e) => { if (wbDrawing) { ctx.lineTo(e.offsetX, e.offsetY); ctx.stroke(); } };
-  canvas.onmouseup = () => { wbDrawing = false; broadcastWhiteboard(); };
+  canvas.onmouseup = () => { wbDrawing = false; sendGlobalCommand({ action: 'whiteboard_update', image: canvas.toDataURL('image/jpeg', 0.7) }); };
 }
 
 function clearWhiteboard() {
   const canvas = document.getElementById('wbCanvas'), ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  broadcastWhiteboard();
+  sendGlobalCommand({ action: 'whiteboard_update', image: canvas.toDataURL('image/jpeg', 0.7) });
 }
 
-function broadcastWhiteboard() {
-  const img = document.getElementById('wbCanvas').toDataURL('image/jpeg', 0.7);
-  sendGlobalCommand({ action: 'whiteboard_update', image: img });
-}
-
-function closeWhiteboardModal() {
-  document.getElementById('wbModal').classList.add('hidden');
-  sendGlobalCommand({ action: 'whiteboard_update', image: null });
-}
+function closeWhiteboardModal() { document.getElementById('wbModal').classList.add('hidden'); sendGlobalCommand({ action: 'whiteboard_update', image: null }); }
 
 async function openTicketsModal() {
   document.getElementById('ticketsModal').classList.remove('hidden');
