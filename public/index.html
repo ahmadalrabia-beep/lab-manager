@@ -50,12 +50,14 @@
         <button id="whitelistToggleBtn" class="btn neutral" onclick="toggleWhitelistMode()">🛡️ الحصر: معطل</button>
       </div>
 
-      <div class="tool-group">
-        <label for="csvFile" class="btn teal">📋 استيراد المختبرين (CSV)</label>
+            <div class="tool-group">
+        <button class="btn primary" onclick="syncAlamthalNow()">🔄 مزامنة الأمثل</button>
+        <label for="csvFile" class="btn teal">📋 استيراد CSV</label>
         <input type="file" id="csvFile" accept=".csv" onchange="handleCSVUpload(event)">
         <button class="btn warning" onclick="prepareUsbFlash()">💾 تجهيز الفلاشة</button>
         <button class="btn dark" onclick="openLogsModal()">📊 سجل الطلاب والطباعة</button>
       </div>
+
     </div>
   </header>
 
