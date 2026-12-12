@@ -3,6 +3,13 @@ let focusedStudentId = null;
 let isMutedAll = true;
 let isWhitelistActive = false;
 
+fetch('/api/server-info')
+  .then(res => res.json())
+  .then(info => {
+    document.getElementById('serverIpBadge').textContent = `IP المعلم: ${info.ip}`;
+  })
+  .catch(() => {});
+
 ws.onopen = () => {
   document.getElementById('connectionStatus').textContent = 'متصل بالسيرفر';
   document.getElementById('connectionStatus').style.backgroundColor = '#10b981';
