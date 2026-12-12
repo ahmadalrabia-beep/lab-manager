@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <title>نظام إدارة المعامل ومراكز الاختبارات - ChromeOS Flex</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>نظام إدارة المعمل ومركز الاختبارات</h1>
+      <span id="connectionStatus" class="badge">متصل بالسيرفر</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="tool-group">
+        <input type="text" id="urlInput" placeholder="رابط الدرس أو الاختبار (https://...)">
+        <button onclick="sendUrl(false)">فتح للجميع</button>
+        <button class="exam-btn" onclick="sendUrl(true)">وضع الاختبار (حصر التصفح)</button>
+      </div>
+
+      <div class="tool-group">
+        <button class="danger" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">قفل الشاشات</button>
+        <button class="success" onclick="sendGlobalCommand({ action: 'unlock' })">فتح القفل</button>
+        <button class="warning" onclick="resetBatch()">تصفير الجلسة (للدفعة التالية)</button>
+        <button class="danger" onclick="deepCleanAll()">تنظيف عميق للمتصفحات</button>
+      </div>
+
+      <div class="tool-group">
+        <button id="muteToggleBtn" class="secondary" onclick="toggleGlobalMute()">الصوت: مكتوم للجميع</button>
+        <button id="whitelistToggleBtn" class="secondary" onclick="toggleWhitelistMode()">وضع الحصر: معطل</button>
+      </div>
+
+      <div class="tool-group">
+        <label for="csvFile" class="file-label">استيراد بيانات المختبرين (CSV)</label>
+        <input type="file" id="csvFile" accept=".csv" onchange="handleCSVUpload(event)">
+      </div>
+    </div>
+  </header>
+
+  <div id="alertBanner" class="alert-banner hidden"></div>
+
+  <main>
+    <div class="stats-bar">
+      <span>الأجهزة المتصلة: <strong id="deviceCount">0</strong></span>
+      <span>بيانات المختبرين المحملة: <strong id="rosterCount">0</strong></span>
+    </div>
+    <div id="studentsGrid" class="grid"></div>
+  </main>
+
+  <div id="focusModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="focusTitle">مراقبة الجهاز</h2>
+        <button class="danger" onclick="closeFocus()">إغلاق</button>
+      </div>
+      <img id="focusImage" src="" alt="شاشة الطالب">
+      <div class="modal-actions">
+        <button onclick="sendSingleCommand('lock')">قفل هذا الجهاز</button>
+        <button onclick="sendSingleCommand('unlock')">فتح قفل هذا الجهاز</button>
+        <button class="warning" onclick="sendSingleCommand('wipe')">تصفير الجلسة</button>
+        <button class="danger" onclick="sendSingleCommand('deep_clean')">تنظيف عميق</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
