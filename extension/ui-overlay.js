@@ -23,21 +23,14 @@ function renderCheckInCard(classOptions, teacherName, labName, pcName) {
       <div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.3);padding:10px 16px;border-radius:12px;margin-bottom:16px;font-size:0.95rem;color:#6ee7b7;">
         👨‍🏫 المعلم المشرف حالياً: <strong id="activeTeacherDisplay" style="color:#ffffff;">${teacherName}</strong>
       </div>
-      <div style="text-align:right;">
-        <label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">1️⃣ اختر الشعبة / الفصل:</label>
-        <select id="lab-class-select" style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;">
-          <option value="">-- اختر شعبتك أولاً --</option>${classOptions}
-        </select>
+      <div style="text-align:right;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">1️⃣ اختر الشعبة / الفصل:</label>
+        <select id="lab-class-select" style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر شعبتك أولاً --</option>${classOptions}</select>
       </div>
-      <div style="text-align:right;margin-top:12px;">
-        <label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">2️⃣ اختر اسمك من قائمة الحاضرين:</label>
-        <select id="lab-student-select" disabled style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;">
-          <option value="">-- اختر الشعبة أولاً لعرض الأسماء --</option>
-        </select>
+      <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">2️⃣ اختر اسمك من قائمة الحاضرين:</label>
+        <select id="lab-student-select" disabled style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر الشعبة أولاً --</option></select>
       </div>
-      <div style="text-align:right;margin-top:12px;">
-        <label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">3️⃣ رقم السجل المدني (للتحقق من الهوية):</label>
-        <input type="password" id="lab-civil-id" inputmode="numeric" placeholder="أدخل رقم السجل المدني الخاص بك" style="width:100%;padding:11px 14px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;box-sizing:border-box;font-size:1rem;">
+      <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">3️⃣ رقم السجل المدني:</label>
+        <input type="password" id="lab-civil-id" inputmode="numeric" placeholder="أدخل رقم السجل المدني" style="width:100%;padding:11px 14px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;box-sizing:border-box;font-size:1rem;">
       </div>
       <div id="lab-login-error" style="color:#f87171;font-size:0.88rem;font-weight:bold;margin-top:10px;min-height:20px;"></div>
       <button id="lab-checkin-btn" style="width:100%;padding:13px;margin-top:6px;background:linear-gradient(135deg,#2563eb,#3b82f6);color:white;border:none;border-radius:12px;font-weight:bold;font-size:1.05rem;cursor:pointer;">🔐 تحقق وابدأ الجلسة</button>
@@ -55,18 +48,28 @@ function updateTeacherBroadcastOverlay(imageData) {
     box = document.createElement('div');
     box.id = 'lab-broadcast-overlay';
     box.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:#020617;z-index:2147483646;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Tahoma,sans-serif;direction:rtl;';
-    box.innerHTML = '<div style="background:#1e293b;color:#38bdf8;padding:8px 20px;border-radius:999px;margin-bottom:10px;font-weight:bold;">📺 بث مباشر لشاشة المعلم — يرجى المتابعة</div><img id="lab-broadcast-img" style="max-width:96vw;max-height:88vh;border-radius:12px;border:2px solid #38bdf8;box-shadow:0 10px 30px rgba(0,0,0,0.8);">';
+    box.innerHTML = '<div style="background:#1e293b;color:#38bdf8;padding:8px 20px;border-radius:999px;margin-bottom:10px;font-weight:bold;">📺 بث مباشر لشاشة المعلم — يرجى المتابعة</div><img id="lab-broadcast-img" style="max-width:96vw;max-height:88vh;border-radius:12px;border:2px solid #38bdf8;">';
     document.documentElement.appendChild(box);
   }
   document.getElementById('lab-broadcast-img').src = imageData;
 }
 
-function injectStudentToolbar(onRaiseHandClick) {
+function injectStudentToolbar(onRaiseHandClick, onFileSubmit) {
   if (document.getElementById('lab-floating-bar')) return;
   const bar = document.createElement('div');
   bar.id = 'lab-floating-bar';
   bar.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:2147483645;display:flex;gap:8px;align-items:center;font-family:Tahoma,sans-serif;direction:rtl;';
-  bar.innerHTML = `<div id="lab-timer-pill" style="display:none;background:#dc2626;color:white;padding:10px 16px;border-radius:999px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.4);">⏱️ <span id="lab-timer-text">00:00</span></div><button id="lab-hand-btn" style="background:linear-gradient(135deg,#0284c7,#38bdf8);color:white;border:none;padding:10px 18px;border-radius:999px;font-weight:bold;cursor:pointer;box-shadow:0 4px 15px rgba(2,132,199,0.45);font-size:0.9rem;">🙋‍♂️ طلب مساعدة المعلم</button>`;
+  bar.innerHTML = `<div id="lab-timer-pill" style="display:none;background:#dc2626;color:white;padding:9px 15px;border-radius:999px;font-weight:bold;">⏱️ <span id="lab-timer-text">00:00</span></div><label style="background:linear-gradient(135deg,#059669,#10b981);color:white;padding:9px 16px;border-radius:999px;font-weight:bold;cursor:pointer;font-size:0.88rem;">📤 تسليم عملي<input type="file" id="lab-work-upload" style="display:none;"></label><button id="lab-hand-btn" style="background:linear-gradient(135deg,#0284c7,#38bdf8);color:white;border:none;padding:9px 16px;border-radius:999px;font-weight:bold;cursor:pointer;font-size:0.88rem;">🙋‍♂️ طلب مساعدة</button>`;
   document.documentElement.appendChild(bar);
   document.getElementById('lab-hand-btn').onclick = onRaiseHandClick;
+  document.getElementById('lab-work-upload').onchange = onFileSubmit;
+}
+
+function showStudentPollModal(question, options, onAnswer) {
+  const modal = document.createElement('div');
+  modal.id = 'lab-poll-box';
+  modal.style.cssText = 'position:fixed;top:20px;right:20px;width:340px;background:#1e293b;color:white;border:2px solid #38bdf8;border-radius:16px;padding:20px;z-index:2147483646;font-family:Tahoma,sans-serif;direction:rtl;box-shadow:0 15px 35px rgba(0,0,0,0.6);';
+  modal.innerHTML = `<h3 style="margin:0 0 12px 0;color:#38bdf8;font-size:1rem;">📊 سؤال سريع من المعلم:</h3><p style="margin:0 0 14px 0;font-weight:bold;">${question}</p><div style="display:flex;flex-direction:column;gap:8px;">${options.map(o => `<button class="poll-opt-btn" data-val="${o}" style="padding:10px;border:none;border-radius:8px;background:#334155;color:white;font-weight:bold;cursor:pointer;text-align:right;">${o}</button>`).join('')}</div>`;
+  document.documentElement.appendChild(modal);
+  modal.querySelectorAll('.poll-opt-btn').forEach(b => b.onclick = () => { onAnswer(b.dataset.val); modal.remove(); });
 }
