@@ -3,8 +3,7 @@ let focusedStudentId = null, isMutedAll = true, isWhitelistActive = false, isMai
 
 function playAlarmSound(freq = 880) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), osc = ctx.createOscillator();
     osc.type = 'sine'; osc.frequency.setValueAtTime(freq, ctx.currentTime);
     osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.35);
   } catch (e) {}
@@ -16,6 +15,7 @@ fetch('/api/server-info').then(r => r.json()).then(info => {
   document.getElementById('teacherNameInput').value = info.teacherName || '';
   document.getElementById('studentsCountDisplay').textContent = info.studentsCount || 0;
   document.getElementById('visitorsCountDisplay').textContent = info.visitorsCount || 0;
+  savedSeatingMap = info.seatingMap || {};
 }).catch(() => {});
 
 function saveTeacherProfile() { fetch('/api/server-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labName: document.getElementById('labSelect').value, teacherName: document.getElementById('teacherNameInput').value.trim() || 'معلم الحاسب' }) }); }
@@ -33,43 +33,35 @@ ws.onmessage = (e) => {
   const d = JSON.parse(e.data);
   if (d.type === 'student_list') updateGrid(d.list);
   else if (d.type === 'student_screen') { const img = document.getElementById(`screen-${d.id}`); if (img && d.image) img.src = d.image; if (focusedStudentId === d.id && d.image) document.getElementById('focusImage').src = d.image; }
-  else if (d.type === 'hand_alert') {
-    playAlarmSound(520);
-    const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#dbeafe'; b.style.color = '#1e40af';
-    b.innerHTML = `<span>🙋‍♂️ طلب مساعدة من [${d.labName} - ${d.pcName}]: الطالب (${d.studentName})</span><button class="btn primary" onclick="this.parentElement.classList.add('hidden')">تم</button>`;
-  } else if (d.type === 'violation_alert' || d.type === 'device_disconnected') {
-    playAlarmSound(880);
-    const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#fef2f2'; b.style.color = '#991b1b';
-    const text = d.type === 'device_disconnected' ? `🚨 انقطاع مفاجئ أو فصل الإضافة في [${d.labName} - ${d.pcName}]: الطالب (${d.studentName})` : `⚠️ تنبيه أمني [${d.labName} - ${d.pcName}]: (${d.studentName}) — ${d.url}`;
-    b.innerHTML = `<span>${text}</span><button class="btn danger" onclick="this.parentElement.classList.add('hidden')">إغلاق</button>`;
-  }
+  else if (d.type === 'poll_update') renderPollResults(d.results);
+  else if (d.type === 'work_submitted') { playAlarmSound(600); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#dcfce7'; b.style.color = '#166534'; b.innerHTML = `<span>📥 استلام عمل جديد: الطالب (${d.studentName}) سلّم الملف (${d.fileName})</span><button class="btn success" onclick="this.parentElement.classList.add('hidden')">تم</button>`; }
+  else if (d.type === 'hand_alert') { playAlarmSound(520); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#dbeafe'; b.style.color = '#1e40af'; b.innerHTML = `<span>🙋‍♂️ طلب مساعدة من [${d.labName} - ${d.pcName}]: (${d.studentName})</span><button class="btn primary" onclick="this.parentElement.classList.add('hidden')">تم</button>`; }
+  else if (d.type === 'violation_alert' || d.type === 'device_disconnected') { playAlarmSound(880); const b = document.getElementById('alertBanner'); b.classList.remove('hidden'); b.style.background = '#fef2f2'; b.style.color = '#991b1b'; const text = d.type === 'device_disconnected' ? `🚨 انقطاع أو فصل الإضافة في [${d.labName} - ${d.pcName}]: (${d.studentName})` : `⚠️ تنبيه أمني [${d.labName} - ${d.pcName}]: (${d.studentName}) — ${d.url}`; b.innerHTML = `<span>${text}</span><button class="btn danger" onclick="this.parentElement.classList.add('hidden')">إغلاق</button>`; }
 };
 
 function updateGrid(list) {
   document.getElementById('deviceCount').textContent = list.length;
   document.getElementById('studentsGrid').innerHTML = list.map(s => {
     const borderStyle = s.handRaised ? 'border: 3px solid #0284c7; box-shadow: 0 0 18px rgba(2,132,199,0.5);' : '';
-    const handTag = s.handRaised ? '<span style="background:#0284c7;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">✋ يطلب مساعدة</span>' : '<span style="color:#10b981">● متصل</span>';
-    return `<div class="card" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName}</span>${handTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
+    const handTag = s.handRaised ? '<span style="background:#0284c7;color:white;padding:2px 8px;border-radius:999px;font-size:0.75rem;">✋ مساعدة</span>' : '<span style="color:#10b981">● متصل</span>';
+    return `<div class="card" data-devid="${s.id}" style="${borderStyle}" onclick="openFocus('${s.id}','${s.labName} - ${s.pcName}','${s.studentName}')"><div class="card-header"><span>${s.labName} | ${s.pcName}</span>${handTag}</div><img id="screen-${s.id}" src=""><div class="card-footer">${s.studentClass ? `${s.studentName} (${s.studentClass})` : s.studentName}</div></div>`;
   }).join('');
+  if (isSeatingMode) applySeatingPositions();
 }
 
 function sendGlobalCommand(command) { ws.send(JSON.stringify({ type: 'teacher_command', target: 'all', labFilter: document.getElementById('labSelect').value, command })); }
 function sendSingleCommand(action) { if (focusedStudentId) ws.send(JSON.stringify({ type: 'teacher_command', target: focusedStudentId, command: { action } })); }
-function sendUrl(examMode) { const url = document.getElementById('urlInput').value.trim(); if (!url) return alert('أدخل الرابط أولاً'); if (examMode) { isWhitelistActive = true; document.getElementById('whitelistToggleBtn').textContent = '🛡️ الحصر: نعم'; } sendGlobalCommand({ action: 'open_url', url, examMode }); }
+function sendUrl(examMode) { const url = document.getElementById('urlInput').value.trim(); if (!url) return alert('أدخل الرابط أولاً'); if (examMode) { isWhitelistActive = true; document.getElementById('whitelistToggleBtn').textContent = '🛡️ حصر: نعم'; } sendGlobalCommand({ action: 'open_url', url, examMode }); }
 function toggleGlobalMute() { isMutedAll = !isMutedAll; document.getElementById('muteToggleBtn').textContent = isMutedAll ? '🔇 مكتوم' : '🔊 مسموح'; sendGlobalCommand({ action: 'set_mute', mute: isMutedAll }); }
-function toggleWhitelistMode() { isWhitelistActive = !isWhitelistActive; document.getElementById('whitelistToggleBtn').textContent = isWhitelistActive ? '🛡️ الحصر: نعم' : '🛡️ الحصر: لا'; sendGlobalCommand({ action: 'set_whitelist', enabled: isWhitelistActive, allowedUrl: document.getElementById('urlInput').value.trim() }); }
-function toggleMaintenanceMode() { isMaintenance = !isMaintenance; document.getElementById('maintToggleBtn').textContent = isMaintenance ? '🔧 الصيانة: نعم' : '🔧 الصيانة: لا'; sendGlobalCommand({ action: 'set_maintenance', enabled: isMaintenance }); }
+function toggleWhitelistMode() { isWhitelistActive = !isWhitelistActive; document.getElementById('whitelistToggleBtn').textContent = isWhitelistActive ? '🛡️ حصر: نعم' : '🛡️ حصر: لا'; sendGlobalCommand({ action: 'set_whitelist', enabled: isWhitelistActive, allowedUrl: document.getElementById('urlInput').value.trim() }); }
+function toggleMaintenanceMode() { isMaintenance = !isMaintenance; document.getElementById('maintToggleBtn').textContent = isMaintenance ? '🔧 صيانة: نعم' : '🔧 صيانة: لا'; sendGlobalCommand({ action: 'set_maintenance', enabled: isMaintenance }); }
 function resetBatch() { if (confirm('تصفير الجلسة لجميع الأجهزة المعروضة؟')) sendGlobalCommand({ action: 'wipe_session' }); }
 function deepCleanAll() { if (confirm('حذف جميع الإضافات والإشارات والبيانات من الأجهزة؟')) sendGlobalCommand({ action: 'deep_clean' }); }
 
 function handleVisitorsCSV(event) {
   const file = event.target.files[0]; if (!file) return;
   const reader = new FileReader();
-  reader.onload = (e) => {
-    const visitors = e.target.result.split('\n').slice(1).filter(l => l.trim()).map(l => { const c = l.split(','); return { name: c[0]?.trim(), idNumber: c[1]?.trim(), password: c[2]?.trim() || '' }; }).filter(v => v.name && v.idNumber);
-    ws.send(JSON.stringify({ type: 'upload_visitors', visitors })); alert(`تم تحميل ${visitors.length} مختبر زائر!`); openVisitorsModal();
-  };
+  reader.onload = (e) => { const visitors = e.target.result.split('\n').slice(1).filter(l => l.trim()).map(l => { const c = l.split(','); return { name: c[0]?.trim(), idNumber: c[1]?.trim(), password: c[2]?.trim() || '' }; }).filter(v => v.name && v.idNumber); ws.send(JSON.stringify({ type: 'upload_visitors', visitors })); alert(`تم تحميل ${visitors.length} مختبر زائر!`); openVisitorsModal(); };
   reader.readAsText(file, 'UTF-8');
 }
 
