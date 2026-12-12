@@ -2,12 +2,48 @@ const express = require('express');
 const http = require('http');
 const WebSocket = require('ws');
 const path = require('path');
+const os = require('os');
+const AdmZip = require('adm-zip');
 
 const app = express();
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
 app.use(express.static(path.join(__dirname, 'public')));
+
+function getLocalIP() {
+  const interfaces = os.networkInterfaces();
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name]) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        return iface.address;
+      }
+    }
+  }
+  return '127.0.0.1';
+}
+
+app.get('/api/server-info', (req, res) => {
+  res.json({ ip: getLocalIP(), port: 3000 });
+});
+
+app.get('/download-extension', (req, res) => {
+  try {
+    const extPath = path.join(__dirname, 'extension').replace('app.asar', 'app.asar.unpacked');
+    const zip = new AdmZip();
+    zip.addLocalFolder(extPath, 'extension');
+    const zipBuffer = zip.toBuffer();
+
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename="student-extension.zip"',
+      'Content-Length': zipBuffer.length
+    });
+    res.send(zipBuffer);
+  } catch (err) {
+    res.status(500).send('حدث خطأ أثناء تجهيز الإضافة: ' + err.message);
+  }
+});
 
 let teacherSocket = null;
 const students = new Map();
@@ -20,7 +56,6 @@ wss.on('connection', (ws) => {
 
       if (data.type === 'register_teacher') {
         teacherSocket = ws;
-        console.log('Teacher connected');
         broadcastStudentList();
       } 
       else if (data.type === 'register_student') {
@@ -30,7 +65,6 @@ wss.on('connection', (ws) => {
           studentName: data.studentName || 'بانتظار التسجيل',
           screen: '' 
         });
-        console.log(`Device connected: ${data.pcName}`);
         broadcastStudentList();
         if (examRoster.length > 0) {
           ws.send(JSON.stringify({ type: 'update_roster', roster: examRoster }));
@@ -97,7 +131,6 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     if (ws === teacherSocket) {
       teacherSocket = null;
-      console.log('Teacher disconnected');
     } else {
       for (const [id, student] of students.entries()) {
         if (student.ws === ws) {
