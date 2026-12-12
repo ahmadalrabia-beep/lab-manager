@@ -14,11 +14,12 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.storage.local.get(['deviceId'], (existing) => {
       const deviceId = existing.deviceId || (pcName.replace(/\s+/g, '_') + '_' + Date.now());
       chrome.storage.local.set({ pcName, deviceId }, () => {
-        alert('تم حفظ اسم الجهاز بنجاح! جاري البحث التلقائي عن جهاز المعلم...');
         chrome.runtime.sendMessage({ type: 'reconnect' });
-        window.close();
+        alert('تم حفظ اسم الجهاز والاتصال التلقائي بالمعلم بنجاح!');
+        chrome.tabs.getCurrent((tab) => {
+          if (tab) chrome.tabs.remove(tab.id);
+        });
       });
     });
   });
 });
-
