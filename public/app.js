@@ -22,6 +22,18 @@ function saveTeacherProfile() {
     body: JSON.stringify({ labName, teacherName })
   });
 }
+async function syncAlamthalNow() {
+  try {
+    const res = await fetch('/api/sync-alamthal', { method: 'POST' });
+    const data = await res.json();
+    if (data.success && data.count) {
+      document.getElementById('rosterCount').textContent = data.count;
+    }
+    alert(data.message);
+  } catch (e) {
+    alert('حدث خطأ أثناء المزامنة مع الأمثل: ' + e.message);
+  }
+}
 
 async function prepareUsbFlash() {
   try {
