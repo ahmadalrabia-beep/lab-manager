@@ -4,12 +4,17 @@ const os = require('os');
 const store = require('./storage-manager');
 
 const STATION_FILE = path.join(os.homedir(), 'AppData', 'Roaming', 'almuthal-desktop', 'station.json');
+const DEFAULT_SCHOOL_CFG = {
+  server: 'https://alamthal.org',
+  school: 1,
+  token: 'agt_XNGcP4HuxgBmAQN16ZYOcwMnGtRQxqwv'
+};
 
 function readStationConfig() {
   try {
     if (fs.existsSync(STATION_FILE)) return JSON.parse(fs.readFileSync(STATION_FILE, 'utf8'));
   } catch (e) {}
-  return null;
+  return DEFAULT_SCHOOL_CFG;
 }
 
 async function fetchJsonSafe(url, headers = {}) {
@@ -25,8 +30,6 @@ async function fetchJsonSafe(url, headers = {}) {
 
 async function syncWithAlamthal(onUpdatedCallback) {
   const cfg = readStationConfig();
-  if (!cfg || !cfg.token) return { success: false, message: 'لم يتم العثور على إعدادات برنامج الأمثل في هذا الجهاز' };
-
   const headers = { 'Authorization': `Bearer ${cfg.token}`, 'x-agent-token': cfg.token, 'Accept': 'application/json' };
   const cloudBase = cfg.server || 'https://alamthal.org';
   const query = `?school=${cfg.school || 1}&token=${cfg.token}`;
@@ -43,17 +46,8 @@ async function syncWithAlamthal(onUpdatedCallback) {
   const mappedRoster = rawUsers.map(u => {
     const civilId = String(u.id || u.national_id || u.civil_id || '').trim();
     const isPresent = presentIds.size === 0 ? true : presentIds.has(civilId);
-    const gradeText = u.grade ? u.grade.trim() : '';
-    const clsText = u.cls ? `شعبة ${String(u.cls).trim()}` : '';
-    const fullClass = [gradeText, clsText].filter(Boolean).join(' - ') || 'عام';
-
-    return {
-      name: (u.name || u.full_name || 'طالب').trim(),
-      studentClass: fullClass,
-      idNumber: civilId,
-      status: isPresent ? 'حاضر' : 'غائب',
-      password: ''
-    };
+    const fullClass = [u.grade?.trim(), u.cls ? `شعبة ${String(u.cls).trim()}` : ''].filter(Boolean).join(' - ') || 'عام';
+    return { name: (u.name || u.full_name || 'طالب').trim(), studentClass: fullClass, idNumber: civilId, status: isPresent ? 'حاضر' : 'غائب', password: '' };
   }).filter(s => s.idNumber);
 
   if (mappedRoster.length > 0) {
