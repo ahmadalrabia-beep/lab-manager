@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "ChromeOS Lab & Exam Client",
-  "version": "2.1.0",
-  "description": "Classroom management, web filter, deep clean, and exam client for ChromeOS Flex",
+  "name": "Dar Al-Hikma Lab & Exam Client",
+  "version": "2.7.0",
+  "description": "Classroom management and exam client for Dar Al-Hikma School",
   "permissions": [
     "tabs",
     "activeTab",
@@ -22,7 +22,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "js": ["ui-overlay.js", "content.js"],
       "run_at": "document_end"
     }
   ]
