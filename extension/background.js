@@ -4,6 +4,7 @@ let captureInterval = null;
 let isMutedAll = true;
 let whitelistEnabled = false;
 let allowedDomain = '';
+let isScanning = false;
 
 const BLOCKED_KEYWORDS = [
   'tiktok.com', 'instagram.com', 'snapchat.com', '/reels', '/shorts',
@@ -12,19 +13,67 @@ const BLOCKED_KEYWORDS = [
 ];
 
 function init() {
-  chrome.storage.local.get(['pcName', 'serverIp', 'deviceId', 'studentName'], (data) => {
+  chrome.storage.local.get(['pcName', 'deviceId', 'studentName', 'lastKnownIp'], (data) => {
     config = data;
-    if (!config.pcName || !config.serverIp) {
+    if (!config.pcName) {
       chrome.tabs.create({ url: chrome.runtime.getURL('setup.html') });
     } else {
-      connectWebSocket();
+      discoverAndConnect();
     }
   });
 }
 
-function connectWebSocket() {
+async function discoverAndConnect() {
+  if (ws && ws.readyState === WebSocket.OPEN) return;
+  if (isScanning) return;
+  isScanning = true;
+
+  const candidates = [];
+  if (config.lastKnownIp) candidates.push(config.lastKnownIp);
+  candidates.push('127.0.0.1');
+
+  const subnets = ['192.168.1.', '192.168.8.', '192.168.0.', '10.0.0.', '172.16.0.'];
+  for (const sub of subnets) {
+    for (let i = 1; i <= 254; i++) {
+      candidates.push(`${sub}${i}`);
+    }
+  }
+
+  for (const ip of candidates) {
+    if (ws && ws.readyState === WebSocket.OPEN) break;
+    const found = await checkServerIp(ip);
+    if (found) {
+      config.lastKnownIp = ip;
+      chrome.storage.local.set({ lastKnownIp: ip });
+      connectWebSocket(ip);
+      break;
+    }
+  }
+
+  isScanning = false;
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    setTimeout(discoverAndConnect, 5000);
+  }
+}
+
+function checkServerIp(ip) {
+  return new Promise((resolve) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => {
+      controller.abort();
+      resolve(false);
+    }, 250);
+
+    fetch(`http://${ip}:3000/api/server-info`, { signal: controller.signal })
+      .then(res => res.ok ? resolve(true) : resolve(false))
+      .catch(() => resolve(false))
+      .finally(() => clearTimeout(timeout));
+  });
+}
+
+function connectWebSocket(ip) {
   if (ws) ws.close();
-  ws = new WebSocket(`ws://${config.serverIp}:3000`);
+  ws = new WebSocket(`ws://${ip}:3000`);
 
   ws.onopen = () => {
     ws.send(JSON.stringify({
@@ -80,7 +129,8 @@ function connectWebSocket() {
   };
 
   ws.onclose = () => {
-    setTimeout(connectWebSocket, 5000);
+    ws = null;
+    setTimeout(discoverAndConnect, 3000);
   };
 }
 
@@ -239,3 +289,4 @@ chrome.alarms.onAlarm.addListener(() => {
 });
 
 init();
+
