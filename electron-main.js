@@ -1,5 +1,17 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage } = require('electron');
-const path = require('path');
+
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
 
 require('./server.js');
 
@@ -50,3 +62,4 @@ app.whenReady().then(() => {
 app.on('window-all-closed', (e) => {
   e.preventDefault();
 });
+
