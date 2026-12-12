@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const https = require('https');
 const store = require('./storage-manager');
 
 const STATION_FILE = path.join(os.homedir(), 'AppData', 'Roaming', 'almuthal-desktop', 'station.json');
@@ -20,15 +21,19 @@ function readStationConfig() {
   return DEFAULT_SCHOOL_CFG;
 }
 
-async function fetchJsonSafe(url, headers = {}) {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(url, { headers, signal: controller.signal });
-    clearTimeout(timer);
-    if (res.ok) return await res.json();
-  } catch (e) {}
-  return null;
+function fetchHttpsJson(urlStr, headers = {}) {
+  return new Promise((resolve) => {
+    try {
+      const req = https.get(urlStr, { headers, rejectUnauthorized: false, timeout: 8000 }, (res) => {
+        if (res.statusCode !== 200) { resolve(null); return; }
+        let raw = '';
+        res.on('data', chunk => raw += chunk);
+        res.on('end', () => { try { resolve(JSON.parse(raw)); } catch (e) { resolve(null); } });
+      });
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => { req.destroy(); resolve(null); });
+    } catch (e) { resolve(null); }
+  });
 }
 
 async function syncWithAlamthal(onUpdatedCallback) {
@@ -37,12 +42,12 @@ async function syncWithAlamthal(onUpdatedCallback) {
   const cloudBase = cfg.server || 'https://alamthal.org';
   const query = `?school=${cfg.school || 1}&token=${cfg.token}`;
 
-  const snap = await fetchJsonSafe(`${cloudBase}/api/bio/agent/snapshot${query}`, headers);
+  const snap = await fetchHttpsJson(`${cloudBase}/api/bio/agent/snapshot${query}`, headers);
   const rawUsers = snap?.students || snap?.users || [];
-  if (!rawUsers.length) return { success: false, message: 'تعذر جلب قائمة الطلاب من سيرفر الأمثل' };
+  if (!rawUsers.length) return { success: false, message: 'تعذر جلب قائمة الطلاب — تأكد من فتح الوصول لموقع app.alamthal.org في شبكة المعمل' };
 
-  const punchesData = await fetchJsonSafe(`${cloudBase}/api/bio/agent/punches${query}`, headers)
-                   || await fetchJsonSafe(`${cloudBase}/api/hudhori/moves${query}`, headers);
+  const punchesData = await fetchHttpsJson(`${cloudBase}/api/bio/agent/punches${query}`, headers)
+                   || await fetchHttpsJson(`${cloudBase}/api/hudhori/moves${query}`, headers);
   const rawPunches = Array.isArray(punchesData) ? punchesData : (punchesData?.punches || punchesData?.moves || punchesData?.data || []);
   const presentIds = new Set(rawPunches.map(p => String(p.national_id || p.civil_id || p.user_id || p.student_id || p.id || '').trim()));
 
