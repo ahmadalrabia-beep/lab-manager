@@ -3,6 +3,8 @@ const http = require('http');
 const WebSocket = require('ws');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
+const { exec } = require('child_process');
 const AdmZip = require('adm-zip');
 
 const app = express();
@@ -10,6 +12,7 @@ const server = http.createServer(app);
 const wss = new WebSocket.Server({ server });
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.json());
 
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
@@ -23,8 +26,56 @@ function getLocalIP() {
   return '127.0.0.1';
 }
 
+function copyDirRecursive(src, dest) {
+  if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+  const entries = fs.readdirSync(src, { withFileTypes: true });
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    if (entry.isDirectory()) {
+      copyDirRecursive(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
 app.get('/api/server-info', (req, res) => {
   res.json({ ip: getLocalIP(), port: 3000 });
+});
+
+app.get('/api/usb-drives', (req, res) => {
+  exec('powershell -Command "Get-WmiObject Win32_LogicalDisk | Where-Object { $_.DriveType -eq 2 } | Select-Object -ExpandProperty DeviceID"', (err, stdout) => {
+    if (err || !stdout) return res.json({ drives: [] });
+    const drives = stdout.trim().split(/\r?\n/).map(d => d.trim()).filter(Boolean);
+    res.json({ drives });
+  });
+});
+
+app.post('/api/prepare-usb', (req, res) => {
+  const { drive, format } = req.body;
+  if (!drive) return res.status(400).json({ success: false, message: 'لم يتم تحديد الفلاشة' });
+
+  const extSource = path.join(__dirname, 'extension').replace('app.asar', 'app.asar.unpacked');
+  const targetDir = path.join(`${drive}\\`, 'extension');
+
+  const doCopy = () => {
+    try {
+      copyDirRecursive(extSource, targetDir);
+      res.json({ success: true, message: `تم نسخ ملفات الإضافة بنجاح إلى الفلاشة (${drive}\\extension)` });
+    } catch (e) {
+      res.status(500).json({ success: false, message: 'فشل النسخ: ' + e.message });
+    }
+  };
+
+  if (format) {
+    exec(`cmd /c format ${drive} /FS:FAT32 /Q /Y`, (err) => {
+      if (err) return res.status(500).json({ success: false, message: 'فشلت تهيئة الفلاشة، تأكد أنها غير مستخدمة' });
+      doCopy();
+    });
+  } else {
+    doCopy();
+  }
 });
 
 app.get('/download-extension', (req, res) => {
