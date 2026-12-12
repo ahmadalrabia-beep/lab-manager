@@ -1,0 +1,127 @@
+const express = require('express');
+const http = require('http');
+const WebSocket = require('ws');
+const path = require('path');
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+let teacherSocket = null;
+const students = new Map();
+let examRoster = [];
+
+wss.on('connection', (ws) => {
+  ws.on('message', (message) => {
+    try {
+      const data = JSON.parse(message);
+
+      if (data.type === 'register_teacher') {
+        teacherSocket = ws;
+        console.log('Teacher connected');
+        broadcastStudentList();
+      } 
+      else if (data.type === 'register_student') {
+        students.set(data.id, { 
+          ws, 
+          pcName: data.pcName || data.id,
+          studentName: data.studentName || 'بانتظار التسجيل',
+          screen: '' 
+        });
+        console.log(`Device connected: ${data.pcName}`);
+        broadcastStudentList();
+        if (examRoster.length > 0) {
+          ws.send(JSON.stringify({ type: 'update_roster', roster: examRoster }));
+        }
+      }
+      else if (data.type === 'student_checkin') {
+        if (students.has(data.id)) {
+          students.get(data.id).studentName = data.studentName;
+          broadcastStudentList();
+        }
+      }
+      else if (data.type === 'screen_update') {
+        if (students.has(data.id)) {
+          students.get(data.id).screen = data.image;
+          if (teacherSocket && teacherSocket.readyState === WebSocket.OPEN) {
+            teacherSocket.send(JSON.stringify({
+              type: 'student_screen',
+              id: data.id,
+              pcName: students.get(data.id).pcName,
+              studentName: students.get(data.id).studentName,
+              image: data.image
+            }));
+          }
+        }
+      }
+      else if (data.type === 'violation_alert') {
+        if (teacherSocket && teacherSocket.readyState === WebSocket.OPEN && students.has(data.id)) {
+          const st = students.get(data.id);
+          teacherSocket.send(JSON.stringify({
+            type: 'violation_alert',
+            pcName: st.pcName,
+            studentName: st.studentName,
+            url: data.url
+          }));
+        }
+      }
+      else if (data.type === 'upload_roster') {
+        examRoster = data.roster;
+        students.forEach((student) => {
+          if (student.ws.readyState === WebSocket.OPEN) {
+            student.ws.send(JSON.stringify({ type: 'update_roster', roster: examRoster }));
+          }
+        });
+      }
+      else if (data.type === 'teacher_command') {
+        if (data.target === 'all') {
+          students.forEach((student) => {
+            if (student.ws.readyState === WebSocket.OPEN) {
+              student.ws.send(JSON.stringify(data.command));
+            }
+          });
+        } else if (students.has(data.target)) {
+          const student = students.get(data.target);
+          if (student.ws.readyState === WebSocket.OPEN) {
+            student.ws.send(JSON.stringify(data.command));
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error:', err);
+    }
+  });
+
+  ws.on('close', () => {
+    if (ws === teacherSocket) {
+      teacherSocket = null;
+      console.log('Teacher disconnected');
+    } else {
+      for (const [id, student] of students.entries()) {
+        if (student.ws === ws) {
+          students.delete(id);
+          break;
+        }
+      }
+      broadcastStudentList();
+    }
+  });
+});
+
+function broadcastStudentList() {
+  if (teacherSocket && teacherSocket.readyState === WebSocket.OPEN) {
+    const list = Array.from(students.entries()).map(([id, info]) => ({
+      id,
+      pcName: info.pcName,
+      studentName: info.studentName
+    }));
+    teacherSocket.send(JSON.stringify({ type: 'student_list', list }));
+  }
+}
+
+const PORT = 3000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Lab Server running on http://localhost:${PORT}`);
+});
