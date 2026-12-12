@@ -23,7 +23,7 @@ function openSetupIfNotOpen() {
 }
 
 function init() {
-  chrome.storage.local.get(['pcName', 'deviceId', 'studentName', 'lastKnownIp'], (data) => {
+  chrome.storage.local.get(['pcName', 'labName', 'deviceId', 'studentName', 'studentClass', 'lastKnownIp'], (data) => {
     config = data;
     if (!config.pcName) {
       openSetupIfNotOpen();
@@ -49,11 +49,10 @@ async function discoverAndConnect() {
     }
   }
 
-  // فحص سريع على دفعات (20 عنوان في نفس اللحظة)
   for (let i = 0; i < candidates.length; i += 20) {
     if (ws && ws.readyState === WebSocket.OPEN) break;
     const batch = candidates.slice(i, i + 20);
-    const results = await Promise.all(batch.map(ip => checkServerIp(ip)));
+    const results = await Promise.all(batch.map(ip => checkServerIpForLab(ip)));
     const foundIp = results.find(ip => ip !== null);
     if (foundIp) {
       config.lastKnownIp = foundIp;
@@ -69,7 +68,7 @@ async function discoverAndConnect() {
   }
 }
 
-function checkServerIp(ip) {
+function checkServerIpForLab(ip) {
   return new Promise((resolve) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
@@ -78,7 +77,15 @@ function checkServerIp(ip) {
     }, 300);
 
     fetch(`http://${ip}:3000/api/server-info`, { signal: controller.signal })
-      .then(res => res.ok ? resolve(ip) : resolve(null))
+      .then(res => res.ok ? res.json() : null)
+      .then(info => {
+        if (info && (info.labName === config.labName || info.labName === 'الكل')) {
+          chrome.storage.local.set({ teacherName: info.teacherName, activeLabName: info.labName });
+          resolve(ip);
+        } else {
+          resolve(null);
+        }
+      })
       .catch(() => resolve(null))
       .finally(() => clearTimeout(timeout));
   });
@@ -93,7 +100,9 @@ function connectWebSocket(ip) {
       type: 'register_student',
       id: config.deviceId,
       pcName: config.pcName,
-      studentName: config.studentName || 'بانتظار التسجيل'
+      labName: config.labName || 'المعمل الأول',
+      studentName: config.studentName || 'بانتظار التسجيل',
+      studentClass: config.studentClass || ''
     }));
     startScreenCapture(4000);
   };
@@ -101,7 +110,11 @@ function connectWebSocket(ip) {
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
 
-    if (msg.type === 'update_roster') {
+    if (msg.type === 'teacher_info_update') {
+      chrome.storage.local.set({ teacherName: msg.teacherName, activeLabName: msg.labName });
+      broadcastToTabs({ action: 'teacher_updated', teacherName: msg.teacherName, labName: msg.labName });
+    }
+    else if (msg.type === 'update_roster') {
       chrome.storage.local.set({ examRoster: msg.roster });
       broadcastToTabs({ action: 'roster_updated', roster: msg.roster });
     }
@@ -171,13 +184,15 @@ function applyMuteToAllTabs() {
 }
 
 function wipeSessionData() {
-  chrome.storage.local.remove(['studentName', 'selectedExaminee'], () => {
+  chrome.storage.local.remove(['studentName', 'studentClass', 'selectedExaminee'], () => {
     config.studentName = 'بانتظار التسجيل';
+    config.studentClass = '';
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: 'student_checkin',
         id: config.deviceId,
-        studentName: 'بانتظار التسجيل'
+        studentName: 'بانتظار التسجيل',
+        studentClass: ''
       }));
     }
     chrome.browsingData.remove({ since: 0 }, {
@@ -251,7 +266,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
   if (changeInfo.url) {
     const urlLower = changeInfo.url.toLowerCase();
-    if (urlLower.startsWith('chrome-extension://') || urlLower === 'about:blank') return;
+    if (urlLower.startsWith('chrome-extension://') || urlLower.startsWith('chrome://') || urlLower === 'about:blank') return;
 
     const isBlocked = BLOCKED_KEYWORDS.some(word => urlLower.includes(word));
     let isOutsideWhitelist = false;
@@ -271,6 +286,12 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
           url: changeInfo.url
         }));
       }
+    } else if (ws && ws.readyState === WebSocket.OPEN && config.studentName && config.studentName !== 'بانتظار التسجيل') {
+      ws.send(JSON.stringify({
+        type: 'url_visited',
+        id: config.deviceId,
+        url: changeInfo.url
+      }));
     }
   }
 });
@@ -285,12 +306,18 @@ chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === 'reconnect') init();
   if (msg.type === 'student_registered') {
     config.studentName = msg.studentName;
-    chrome.storage.local.set({ studentName: msg.studentName, selectedExaminee: msg.examinee || null });
+    config.studentClass = msg.studentClass || '';
+    chrome.storage.local.set({
+      studentName: msg.studentName,
+      studentClass: msg.studentClass || '',
+      selectedExaminee: msg.examinee || null
+    });
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({
         type: 'student_checkin',
         id: config.deviceId,
-        studentName: msg.studentName
+        studentName: msg.studentName,
+        studentClass: msg.studentClass || ''
       }));
     }
   }
