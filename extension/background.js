@@ -1,7 +1,7 @@
 importScripts('net-guard.js');
 
 let ws = null, config = {}, captureInterval = null;
-let isMutedAll = true, whitelistEnabled = false, allowedDomain = '', isScanning = false;
+let isMutedAll = true, whitelistEnabled = false, allowedDomain = '', isScanning = false, maintenanceMode = false;
 
 function openSetupIfNotOpen() {
   const setupUrl = chrome.runtime.getURL('setup.html');
@@ -50,6 +50,7 @@ function connectWebSocket(ip) {
     else if (msg.action === 'lock' || msg.action === 'unlock') broadcastTabs(msg);
     else if (msg.action === 'set_mute') { isMutedAll = msg.mute; chrome.tabs.query({}, tabs => tabs.forEach(t => chrome.tabs.update(t.id, { muted: isMutedAll }))); }
     else if (msg.action === 'set_whitelist') { whitelistEnabled = msg.enabled; try { allowedDomain = new URL(msg.allowedUrl).hostname; } catch (err) {} }
+    else if (msg.action === 'set_maintenance') { maintenanceMode = msg.enabled; }
     else if (msg.action === 'high_fps') startCapture(msg.enabled ? 600 : 4000);
     else if (msg.action === 'wipe_session' || msg.action === 'wipe') wipeSession();
     else if (msg.action === 'deep_clean') deepClean();
@@ -87,7 +88,8 @@ function broadcastTabs(msg) { chrome.tabs.query({}, tabs => tabs.forEach(t => ch
 
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (isMutedAll && tab.mutedInfo && !tab.mutedInfo.muted) chrome.tabs.update(tabId, { muted: true });
-  if (info.url && !info.url.startsWith('chrome') && info.url !== 'about:blank') {
+  if (info.url && !info.url.startsWith('chrome-extension://') && info.url !== 'about:blank') {
+    if (maintenanceMode && info.url.startsWith('chrome://')) return;
     if (isUrlRestricted(info.url, whitelistEnabled, allowedDomain)) {
       chrome.tabs.remove(tabId);
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'violation_alert', id: config.deviceId, url: info.url }));
