@@ -6,7 +6,6 @@ const store = require('./storage-manager');
 const STATION_FILE = path.join(os.homedir(), 'AppData', 'Roaming', 'almuthal-desktop', 'station.json');
 const DEFAULT_SCHOOL_CFG = {
   server: 'https://alamthal.org',
-  localOffice: 'http://Office-Desktop:8095',
   school: 1,
   token: 'agt_XNGcP4HuxgBmAQN16ZYOcwMnGtRQxqwv'
 };
@@ -24,7 +23,7 @@ function readStationConfig() {
 async function fetchJsonSafe(url, headers = {}) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), 8000);
     const res = await fetch(url, { headers, signal: controller.signal });
     clearTimeout(timer);
     if (res.ok) return await res.json();
@@ -38,10 +37,9 @@ async function syncWithAlamthal(onUpdatedCallback) {
   const cloudBase = cfg.server || 'https://alamthal.org';
   const query = `?school=${cfg.school || 1}&token=${cfg.token}`;
 
-  const snap = await fetchJsonSafe(`${cloudBase}/api/bio/agent/snapshot${query}`, headers)
-            || await fetchJsonSafe(`${cfg.localOffice}/api/bio/agent/snapshot${query}`, headers);
+  const snap = await fetchJsonSafe(`${cloudBase}/api/bio/agent/snapshot${query}`, headers);
   const rawUsers = snap?.students || snap?.users || [];
-  if (!rawUsers.length) return { success: false, message: 'تعذر جلب قائمة الطلاب من الأمثل — تأكد من اتصال الجهاز بالإنترنت أو بجهاز المكتب' };
+  if (!rawUsers.length) return { success: false, message: 'تعذر جلب قائمة الطلاب من سيرفر الأمثل' };
 
   const punchesData = await fetchJsonSafe(`${cloudBase}/api/bio/agent/punches${query}`, headers)
                    || await fetchJsonSafe(`${cloudBase}/api/hudhori/moves${query}`, headers);
