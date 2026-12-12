@@ -25,12 +25,12 @@ async function scanSubnetsForTeacher(config) {
   const candidates = [];
   if (config.lastKnownIp) candidates.push(config.lastKnownIp);
   candidates.push('127.0.0.1');
-  const subnets = ['192.168.8.', '192.168.1.', '192.168.0.', '10.0.0.', '172.16.0.'];
+  const subnets = ['10.5.50.', '10.5.51.', '192.168.8.', '192.168.1.', '192.168.0.', '10.0.0.', '172.16.0.'];
   for (const sub of subnets) {
     for (let i = 1; i <= 254; i++) candidates.push(`${sub}${i}`);
   }
-  for (let i = 0; i < candidates.length; i += 20) {
-    const batch = candidates.slice(i, i + 20);
+  for (let i = 0; i < candidates.length; i += 25) {
+    const batch = candidates.slice(i, i + 25);
     const results = await Promise.all(batch.map(ip => checkServerIpForLab(ip, config.labName || 'المعمل الأول')));
     const foundIp = results.find(ip => ip !== null);
     if (foundIp) return foundIp;
