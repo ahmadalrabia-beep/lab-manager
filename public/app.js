@@ -2,24 +2,37 @@ const ws = new WebSocket(`ws://${window.location.host}`);
 let focusedStudentId = null;
 let isMutedAll = true;
 let isWhitelistActive = false;
+let allLogsCache = [];
 
 fetch('/api/server-info')
   .then(res => res.json())
   .then(info => {
-    document.getElementById('serverIpBadge').textContent = `IP المعلم: ${info.ip}`;
+    document.getElementById('serverIpBadge').textContent = `IP: ${info.ip}`;
+    document.getElementById('labSelect').value = info.labName || 'المعمل الأول';
+    document.getElementById('teacherNameInput').value = info.teacherName || '';
   })
   .catch(() => {});
+
+function saveTeacherProfile() {
+  const labName = document.getElementById('labSelect').value;
+  const teacherName = document.getElementById('teacherNameInput').value.trim() || 'معلم الحاسب';
+  fetch('/api/server-config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ labName, teacherName })
+  });
+}
 
 async function prepareUsbFlash() {
   try {
     const res = await fetch('/api/usb-drives');
     const data = await res.json();
     if (!data.drives || data.drives.length === 0) {
-      alert('لم يتم العثور على أي فلاشة USB موصولة بالجهاز! يرجى توصيل الفلاشة والمحاولة مرة أخرى.');
+      alert('لم يتم العثور على أي فلاشة USB موصولة بالجهاز!');
       return;
     }
     const drive = data.drives[0];
-    const shouldFormat = confirm(`تم اكتشاف الفلاشة (${drive}).\nهل تريد تهيئة الفلاشة (Format) أولاً قبل نسخ ملفات الإضافة؟\n(اضغط OK للتهيئة والنسخ، أو Cancel للنسخ المباشر بدون مسح الملفات)`);
+    const shouldFormat = confirm(`تم اكتشاف الفلاشة (${drive}).\nهل تريد تهيئة الفلاشة (Format) أولاً قبل نسخ ملفات الإضافة؟\n(OK للتهيئة والنسخ، Cancel للنسخ المباشر)`);
 
     const prepRes = await fetch('/api/prepare-usb', {
       method: 'POST',
@@ -29,19 +42,17 @@ async function prepareUsbFlash() {
     const prepData = await prepRes.json();
     alert(prepData.message);
   } catch (err) {
-    alert('حدث خطأ أثناء التواصل مع الفلاشة: ' + err.message);
+    alert('حدث خطأ: ' + err.message);
   }
 }
 
 ws.onopen = () => {
-  document.getElementById('connectionStatus').textContent = 'متصل بالسيرفر';
-  document.getElementById('connectionStatus').style.backgroundColor = '#10b981';
+  document.getElementById('connectionStatus').textContent = 'متصل';
   ws.send(JSON.stringify({ type: 'register_teacher' }));
 };
 
 ws.onclose = () => {
-  document.getElementById('connectionStatus').textContent = 'انقطع الاتصال';
-  document.getElementById('connectionStatus').style.backgroundColor = '#ef4444';
+  document.getElementById('connectionStatus').textContent = 'منقطع';
 };
 
 ws.onmessage = (event) => {
@@ -60,7 +71,7 @@ ws.onmessage = (event) => {
     }
   }
   else if (data.type === 'violation_alert') {
-    showViolationAlert(data.pcName, data.studentName, data.url);
+    showViolationAlert(data.labName, data.pcName, data.studentName, data.url);
   }
 };
 
@@ -72,24 +83,30 @@ function updateGrid(list) {
   list.forEach(student => {
     const card = document.createElement('div');
     card.className = 'card';
-    card.onclick = () => openFocus(student.id, student.pcName, student.studentName);
+    card.onclick = () => openFocus(student.id, `${student.labName} - ${student.pcName}`, student.studentName);
+
+    const displayStudent = student.studentClass
+      ? `${student.studentName} (${student.studentClass})`
+      : student.studentName;
 
     card.innerHTML = `
       <div class="card-header">
-        <span>${student.pcName}</span>
+        <span>${student.labName} | ${student.pcName}</span>
         <span style="color:#10b981">● متصل</span>
       </div>
       <img id="screen-${student.id}" src="" alt="بانتظار الشاشة...">
-      <div class="card-footer">${student.studentName}</div>
+      <div class="card-footer">${displayStudent}</div>
     `;
     grid.appendChild(card);
   });
 }
 
 function sendGlobalCommand(command) {
+  const labFilter = document.getElementById('labSelect').value;
   ws.send(JSON.stringify({
     type: 'teacher_command',
     target: 'all',
+    labFilter,
     command
   }));
 }
@@ -111,8 +128,7 @@ function sendUrl(isExamMode) {
   }
   if (isExamMode) {
     isWhitelistActive = true;
-    document.getElementById('whitelistToggleBtn').textContent = 'وضع الحصر: مفعل';
-    document.getElementById('whitelistToggleBtn').style.backgroundColor = '#8b5cf6';
+    document.getElementById('whitelistToggleBtn').textContent = '🛡️ الحصر: مفعل';
   }
   sendGlobalCommand({
     action: 'open_url',
@@ -124,8 +140,7 @@ function sendUrl(isExamMode) {
 function toggleGlobalMute() {
   isMutedAll = !isMutedAll;
   const btn = document.getElementById('muteToggleBtn');
-  btn.textContent = isMutedAll ? 'الصوت: مكتوم للجميع' : 'الصوت: مسموح للجميع';
-  btn.style.backgroundColor = isMutedAll ? '#64748b' : '#10b981';
+  btn.textContent = isMutedAll ? '🔇 الصوت: مكتوم' : '🔊 الصوت: مسموح';
   sendGlobalCommand({ action: 'set_mute', mute: isMutedAll });
 }
 
@@ -133,19 +148,18 @@ function toggleWhitelistMode() {
   isWhitelistActive = !isWhitelistActive;
   const url = document.getElementById('urlInput').value.trim();
   const btn = document.getElementById('whitelistToggleBtn');
-  btn.textContent = isWhitelistActive ? 'وضع الحصر: مفعل' : 'وضع الحصر: معطل';
-  btn.style.backgroundColor = isWhitelistActive ? '#8b5cf6' : '#64748b';
+  btn.textContent = isWhitelistActive ? '🛡️ الحصر: مفعل' : '🛡️ الحصر: معطل';
   sendGlobalCommand({ action: 'set_whitelist', enabled: isWhitelistActive, allowedUrl: url });
 }
 
 function resetBatch() {
-  if (confirm('هل أنت متأكد من تصفير جميع الأجهزة ومسح بيانات الجلسة السابقة للدفعة الجديدة؟')) {
+  if (confirm('هل أنت متأكد من تصفير الجلسة ومسح بيانات الجلسة السابقة؟')) {
     sendGlobalCommand({ action: 'wipe_session' });
   }
 }
 
 function deepCleanAll() {
-  if (confirm('تنبيه: سيتم حذف جميع الإضافات الغريبة والإشارات المرجعية وكلمات المرور وسجل التصفح من جميع أجهزة المعمل. هل تريد المتابعة؟')) {
+  if (confirm('تنبيه: سيتم حذف جميع الإضافات الغريبة والإشارات المرجعية وكلمات المرور وسجل التصفح. هل تريد المتابعة؟')) {
     sendGlobalCommand({ action: 'deep_clean' });
   }
 }
@@ -201,11 +215,57 @@ function closeFocus() {
   document.getElementById('focusModal').classList.add('hidden');
 }
 
-function showViolationAlert(pcName, studentName, url) {
+function showViolationAlert(labName, pcName, studentName, url) {
   const banner = document.getElementById('alertBanner');
   banner.classList.remove('hidden');
   banner.innerHTML = `
-    <span>⚠️ تنبيه مخالفة: الجهاز (${pcName}) - الطالب (${studentName}) حاول فتح موقع محظور: ${url}</span>
-    <button onclick="this.parentElement.classList.add('hidden')">إغلاق التنبيه</button>
+    <span>⚠️ تنبيه مخالفة [${labName} - ${pcName}]: الطالب (${studentName}) حاول فتح موقع محظور: ${url}</span>
+    <button class="btn danger" onclick="this.parentElement.classList.add('hidden')">إغلاق</button>
   `;
+}
+
+async function openLogsModal() {
+  document.getElementById('logsModal').classList.remove('hidden');
+  const res = await fetch('/api/logs');
+  allLogsCache = await res.json();
+  renderLogsTable(allLogsCache);
+}
+
+function closeLogsModal() {
+  document.getElementById('logsModal').classList.add('hidden');
+}
+
+function renderLogsTable(logs) {
+  const tbody = document.getElementById('logsTableBody');
+  tbody.innerHTML = logs.map(l => `
+    <tr>
+      <td>${l.timestamp}</td>
+      <td>${l.labName || '-'}</td>
+      <td>${l.pcName || '-'}</td>
+      <td><strong>${l.studentName || '-'}</strong></td>
+      <td>${l.studentClass || '-'}</td>
+      <td>${l.teacherName || '-'}</td>
+      <td>${l.event || '-'}</td>
+      <td dir="ltr" style="text-align:left;">${l.url || '-'}</td>
+    </tr>
+  `).join('');
+}
+
+function filterLogsTable() {
+  const q = document.getElementById('logSearchInput').value.toLowerCase();
+  const filtered = allLogsCache.filter(l =>
+    (l.studentName && l.studentName.toLowerCase().includes(q)) ||
+    (l.studentClass && l.studentClass.toLowerCase().includes(q)) ||
+    (l.url && l.url.toLowerCase().includes(q)) ||
+    (l.labName && l.labName.toLowerCase().includes(q))
+  );
+  renderLogsTable(filtered);
+}
+
+async function clearAllLogs() {
+  if (confirm('هل أنت متأكد من مسح جميع سجلات النشاط المحفوظة؟')) {
+    await fetch('/api/logs', { method: 'DELETE' });
+    allLogsCache = [];
+    renderLogsTable([]);
+  }
 }
