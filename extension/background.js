@@ -44,7 +44,8 @@ function connectWebSocket(ip) {
       chrome.downloads.download({ url: `http://${config.lastKnownIp}:3000/shared-file`, filename: msg.fileName, saveAs: false });
       chrome.tabs.create({ url: `http://${config.lastKnownIp}:3000/shared-file` });
     }
-    else if (['lock', 'unlock', 'teacher_broadcast', 'start_timer'].includes(msg.action)) broadcastTabs(msg);
+    else if (msg.action === 'restart_browser') chrome.runtime.reload();
+    else if (['lock', 'unlock', 'teacher_broadcast', 'start_timer', 'whisper_msg', 'start_poll'].includes(msg.action)) broadcastTabs(msg);
     else if (msg.action === 'set_mute') { isMutedAll = msg.mute; chrome.tabs.query({}, tabs => tabs.forEach(t => chrome.tabs.update(t.id, { muted: isMutedAll }))); }
     else if (msg.action === 'set_whitelist') { whitelistEnabled = msg.enabled; try { allowedDomain = new URL(msg.allowedUrl).hostname; } catch (err) {} }
     else if (msg.action === 'set_maintenance') maintenanceMode = msg.enabled;
@@ -93,6 +94,12 @@ chrome.windows.onCreated.addListener(win => win.incognito && chrome.windows.remo
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'reconnect') init();
   if (msg.type === 'raise_hand_toggle' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'raise_hand', id: config.deviceId, raised: msg.raised }));
+  if (msg.type === 'poll_answer_send' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'poll_answer', id: config.deviceId, answer: msg.answer }));
+  if (msg.type === 'submit_work_request' && config.lastKnownIp) {
+    fetch(`http://${config.lastKnownIp}:3000/api/submit-work`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceId: config.deviceId, fileName: msg.fileName, fileData: msg.fileData }) })
+      .then(r => r.json()).then(sendResponse).catch(() => sendResponse({ success: false }));
+    return true;
+  }
   if (msg.type === 'verify_student_request') {
     if (!config.lastKnownIp) return sendResponse({ success: false, message: 'غير متصل بسيرفر المعلم' }) || true;
     fetch(`http://${config.lastKnownIp}:3000/api/verify-student`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ studentId: msg.studentId, civilId: msg.civilId, deviceId: config.deviceId }) })
