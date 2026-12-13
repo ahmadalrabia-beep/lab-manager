@@ -3,24 +3,24 @@ const store = require('./storage-manager');
 
 const BIO_DEVICES = ['10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216'];
 
-async function readDeviceWithRetry(ip) {
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const zk = new ZKLib(ip, 4370, 15000, 4000);
+async function readDeviceDeep(ip) {
+  let lastErr = '';
+  for (const inport of) {
+    const zk = new ZKLib(ip, 4370, 20000, inport);
     try {
       await zk.createSocket();
       const usersRes = await zk.getUsers();
       const logsRes = await zk.getAttendances();
       await zk.disconnect();
-      return {
-        ip, ok: true,
-        users: Array.isArray(usersRes?.data) ? usersRes.data : [],
-        logs: Array.isArray(logsRes?.data) ? logsRes.data : []
-      };
+      const users = Array.isArray(usersRes?.data) ? usersRes.data : [];
+      const logs = Array.isArray(logsRes?.data) ? logsRes.data : [];
+      if (users.length > 0 || logs.length > 0) return { ip, ok: true, users, logs };
     } catch (e) {
+      lastErr = e?.message || String(e);
       try { await zk.disconnect(); } catch (err) {}
     }
   }
-  return { ip, ok: false, users: [], logs: [] };
+  return { ip, ok: false, err: lastErr, users: [], logs: [] };
 }
 
 function isSameLocalDay(dateInput) {
@@ -34,7 +34,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة أولاً!' };
 
   const devicesData = [];
-  for (const ip of BIO_DEVICES) devicesData.push(await readDeviceWithRetry(ip));
+  for (const ip of BIO_DEVICES) devicesData.push(await readDeviceDeep(ip));
 
   const presentTokens = new Set();
   const devSummary = [];
@@ -47,7 +47,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
       if (uid) idToCardMap.set(uid, card);
     }
     const todayLogs = dev.logs.filter(l => isSameLocalDay(l.recordTime));
-    devSummary.push(`${dev.ip.split('.').pop()}: ${dev.ok ? todayLogs.length + ' بصمة' : 'غير متصل'}`);
+    devSummary.push(`${dev.ip.split('.').pop()}: ${dev.ok ? `${todayLogs.length} من ${dev.logs.length}` : `خطأ(${dev.err})`}`);
 
     for (const log of todayLogs) {
       const rawId = String(log.deviceUserId || '').trim();
@@ -69,7 +69,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   if (onUpdatedCallback) onUpdatedCallback(updatedRoster.length);
   return {
     success: true, count: updatedRoster.length,
-    message: `الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\nتفصيل الأجهزة: [${devSummary.join(' | ')}]`
+    message: `الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\nالتفصيل: [${devSummary.join(' | ')}]`
   };
 }
 
