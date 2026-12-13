@@ -2,6 +2,9 @@ const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
+const AdmZip = require('adm-zip');
+
+const ICON_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAW0lEQVR4nO3BMQEAAADCoPVPbQ0PoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeDcG8AAB2S9g0gAAAABJRU5ErkJggg==';
 
 function getLocalIP() {
   const interfaces = os.networkInterfaces();
@@ -35,16 +38,19 @@ function prepareUsb(drive, format, baseDir, callback) {
   const doCopy = () => {
     try {
       copyDirRecursive(extSource, targetDir);
-      callback(null, `تم نسخ ملفات الإضافة بنجاح إلى (${drive}\\extension)`);
+      fs.writeFileSync(path.join(targetDir, 'icon128.png'), Buffer.from(ICON_BASE64, 'base64'));
+      const zip = new AdmZip();
+      zip.addLocalFolder(targetDir);
+      const desktopZip = path.join(os.homedir(), 'Desktop', 'dar-alhikma-extension.zip');
+      zip.writeZip(desktopZip);
+      zip.writeZip(path.join(`${drive}\\`, 'dar-alhikma-extension.zip'));
+      callback(null, `تم تجهيز الفلاشة وتوليد ملف المتجر (dar-alhikma-extension.zip) على سطح المكتب والفلاشة بنجاح!`);
     } catch (e) {
-      callback('فشل النسخ: ' + e.message);
+      callback('فشل التجهيز: ' + e.message);
     }
   };
-  if (format) {
-    exec(`cmd /c format ${drive} /FS:FAT32 /Q /Y`, (err) => err ? callback('فشلت تهيئة الفلاشة') : doCopy());
-  } else {
-    doCopy();
-  }
+  if (format) exec(`cmd /c format ${drive} /FS:FAT32 /Q /Y`, (err) => err ? callback('فشلت تهيئة الفلاشة') : doCopy());
+  else doCopy();
 }
 
 module.exports = { getLocalIP, getUsbDrives, prepareUsb };
