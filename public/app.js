@@ -19,7 +19,7 @@ fetch('/api/server-info').then(r => r.json()).then(info => {
 }).catch(() => {});
 
 function saveTeacherProfile() { fetch('/api/server-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labName: document.getElementById('labSelect').value, teacherName: document.getElementById('teacherNameInput').value.trim() || 'معلم الحاسب' }) }); }
-async function syncAlamthalNow() { const d = await (await fetch('/api/sync-alamthal', { method: 'POST' })).json(); if (d.success && d.count) document.getElementById('studentsCountDisplay').textContent = d.count; alert(d.message); }
+async function syncBiometricsNow() { const d = await (await fetch('/api/sync-biometrics', { method: 'POST' })).json(); if (d.success && d.count) document.getElementById('studentsCountDisplay').textContent = d.count; alert(d.message); }
 async function prepareUsbFlash() {
   const data = await (await fetch('/api/usb-drives')).json();
   if (!data.drives?.length) return alert('لم يتم العثور على فلاشة USB!');
