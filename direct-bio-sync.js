@@ -11,49 +11,56 @@ async function readDeviceData(ip) {
     const logsRes = await zk.getAttendances();
     await zk.disconnect();
     return {
+      ip,
       users: Array.isArray(usersRes?.data) ? usersRes.data : [],
       logs: Array.isArray(logsRes?.data) ? logsRes.data : []
     };
   } catch (e) {
     try { await zk.disconnect(); } catch (err) {}
-    return { users: [], logs: [] };
+    return { ip, users: [], logs: [] };
   }
+}
+
+function isSameLocalDay(dateInput) {
+  if (!dateInput) return true;
+  const d = new Date(dateInput), now = new Date();
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
 
 async function syncDirectBiometrics(onUpdatedCallback) {
   const roster = store.getRoster();
-  if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة من نظام نور أولاً!' };
+  if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة أولاً!' };
 
   const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceData(ip)));
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const presentCivilIds = new Set();
+  const presentTokens = new Set();
+  let sampleDebug = '';
 
   for (const dev of devicesData) {
-    // بناء خريطة تربط بين ID الداخلي القصير وبين رقم السجل المدني المخزن في Card Number
     const idToCardMap = new Map();
     for (const u of dev.users) {
       const uid = String(u.userId || u.uid || '').trim();
       const card = String(u.cardno || '').trim();
-      if (uid) idToCardMap.set(uid, card && card !== '0' ? card : uid);
+      if (uid) idToCardMap.set(uid, card);
     }
 
-    for (const log of dev.logs) {
-      const recDate = log.recordTime ? new Date(log.recordTime).toISOString().slice(0, 10) : todayStr;
-      if (recDate === todayStr && log.deviceUserId) {
-        const rawId = String(log.deviceUserId).trim();
-        const mappedCivilId = idToCardMap.get(rawId) || rawId;
-        presentCivilIds.add(mappedCivilId);
-        presentCivilIds.add(rawId);
-      }
+    const todayLogs = dev.logs.filter(l => isSameLocalDay(l.recordTime));
+    if (!sampleDebug && todayLogs.length > 0) {
+      const s = todayLogs[todayLogs.length - 1];
+      sampleDebug = `\n[عينة من ${dev.ip}: ID=${s.deviceUserId}, Card=${idToCardMap.get(String(s.deviceUserId).trim()) || 'none'}, Time=${s.recordTime}]`;
+    }
+
+    for (const log of todayLogs) {
+      const rawId = String(log.deviceUserId || '').trim();
+      const card = idToCardMap.get(rawId) || '';
+      if (rawId) presentTokens.add(rawId);
+      if (card && card !== '0') presentTokens.add(card);
     }
   }
 
   let presentCount = 0;
   const updatedRoster = roster.map(student => {
     const fullId = String(student.idNumber).trim();
-    const last9 = fullId.slice(-9);
-    const last5 = fullId.slice(-5);
-    const isPresent = presentCivilIds.size === 0 ? true : (presentCivilIds.has(fullId) || presentCivilIds.has(last9) || presentCivilIds.has(last5));
+    const isPresent = presentTokens.has(fullId) || presentTokens.has(fullId.slice(-9)) || presentTokens.has(fullId.slice(-8)) || presentTokens.has(fullId.slice(-5));
     if (isPresent) presentCount++;
     return { ...student, status: isPresent ? 'حاضر' : 'غائب' };
   });
@@ -63,7 +70,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   return {
     success: true,
     count: updatedRoster.length,
-    message: `تم التحديث المباشر من أجهزة البصمة الأربعة! الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.`
+    message: `تم التحديث المباشر من أجهزة البصمة الأربعة!\nالحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.${sampleDebug}`
   };
 }
 
