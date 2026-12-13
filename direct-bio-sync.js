@@ -1,26 +1,27 @@
 const ZKLib = require('node-zklib');
 const store = require('./storage-manager');
 
-const BIO_DEVICES = ['10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216'];
+const BIO_DEVICES = new Array('10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216');
 
 async function readDeviceDeep(ip) {
   let lastErr = '';
-  for (const inport of) {
+  const ports = new Array(4000, 5200, 0);
+  for (const inport of ports) {
     const zk = new ZKLib(ip, 4370, 20000, inport);
     try {
       await zk.createSocket();
       const usersRes = await zk.getUsers();
       const logsRes = await zk.getAttendances();
       await zk.disconnect();
-      const users = Array.isArray(usersRes?.data) ? usersRes.data : [];
-      const logs = Array.isArray(logsRes?.data) ? logsRes.data : [];
+      const users = Array.isArray(usersRes?.data) ? usersRes.data : new Array();
+      const logs = Array.isArray(logsRes?.data) ? logsRes.data : new Array();
       if (users.length > 0 || logs.length > 0) return { ip, ok: true, users, logs };
     } catch (e) {
       lastErr = e?.message || String(e);
       try { await zk.disconnect(); } catch (err) {}
     }
   }
-  return { ip, ok: false, err: lastErr, users: [], logs: [] };
+  return { ip, ok: false, err: lastErr, users: new Array(), logs: new Array() };
 }
 
 function isSameLocalDay(dateInput) {
@@ -33,11 +34,11 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   const roster = store.getRoster();
   if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة أولاً!' };
 
-  const devicesData = [];
+  const devicesData = new Array();
   for (const ip of BIO_DEVICES) devicesData.push(await readDeviceDeep(ip));
 
   const presentTokens = new Set();
-  const devSummary = [];
+  const devSummary = new Array();
 
   for (const dev of devicesData) {
     const idToCardMap = new Map();
@@ -69,7 +70,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   if (onUpdatedCallback) onUpdatedCallback(updatedRoster.length);
   return {
     success: true, count: updatedRoster.length,
-    message: `الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\nالتفصيل: [${devSummary.join(' | ')}]`
+    message: `الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\nالتفصيل: ${devSummary.join(' | ')}`
   };
 }
 
