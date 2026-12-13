@@ -3,16 +3,20 @@ const store = require('./storage-manager');
 
 const BIO_DEVICES = ['10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216'];
 
-async function fetchPunchesFromDevice(ip) {
-  const zk = new ZKLib(ip, 4370, 5000, 4000);
+async function readDeviceData(ip) {
+  const zk = new ZKLib(ip, 4370, 6000, 4000);
   try {
     await zk.createSocket();
-    const logs = await zk.getAttendances();
+    const usersRes = await zk.getUsers();
+    const logsRes = await zk.getAttendances();
     await zk.disconnect();
-    return Array.isArray(logs?.data) ? logs.data : [];
+    return {
+      users: Array.isArray(usersRes?.data) ? usersRes.data : [],
+      logs: Array.isArray(logsRes?.data) ? logsRes.data : []
+    };
   } catch (e) {
     try { await zk.disconnect(); } catch (err) {}
-    return [];
+    return { users: [], logs: [] };
   }
 }
 
@@ -20,25 +24,36 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   const roster = store.getRoster();
   if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة من نظام نور أولاً!' };
 
-  const results = await Promise.all(BIO_DEVICES.map(ip => fetchPunchesFromDevice(ip)));
-  const allPunches = results.flat();
-  if (!allPunches.length) {
-    return { success: false, message: 'تم فحص أجهزة البصمة الأربعة، لا توجد بصمات مسجلة اليوم بعد' };
-  }
-
+  const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceData(ip)));
   const todayStr = new Date().toISOString().slice(0, 10);
-  const presentIds = new Set();
+  const presentCivilIds = new Set();
 
-  for (const p of allPunches) {
-    const recordDate = p.recordTime ? new Date(p.recordTime).toISOString().slice(0, 10) : todayStr;
-    if (recordDate === todayStr && p.deviceUserId) {
-      presentIds.add(String(p.deviceUserId).trim());
+  for (const dev of devicesData) {
+    // بناء خريطة تربط بين ID الداخلي القصير وبين رقم السجل المدني المخزن في Card Number
+    const idToCardMap = new Map();
+    for (const u of dev.users) {
+      const uid = String(u.userId || u.uid || '').trim();
+      const card = String(u.cardno || '').trim();
+      if (uid) idToCardMap.set(uid, card && card !== '0' ? card : uid);
+    }
+
+    for (const log of dev.logs) {
+      const recDate = log.recordTime ? new Date(log.recordTime).toISOString().slice(0, 10) : todayStr;
+      if (recDate === todayStr && log.deviceUserId) {
+        const rawId = String(log.deviceUserId).trim();
+        const mappedCivilId = idToCardMap.get(rawId) || rawId;
+        presentCivilIds.add(mappedCivilId);
+        presentCivilIds.add(rawId);
+      }
     }
   }
 
   let presentCount = 0;
   const updatedRoster = roster.map(student => {
-    const isPresent = presentIds.size === 0 ? true : presentIds.has(String(student.idNumber).trim());
+    const fullId = String(student.idNumber).trim();
+    const last9 = fullId.slice(-9);
+    const last5 = fullId.slice(-5);
+    const isPresent = presentCivilIds.size === 0 ? true : (presentCivilIds.has(fullId) || presentCivilIds.has(last9) || presentCivilIds.has(last5));
     if (isPresent) presentCount++;
     return { ...student, status: isPresent ? 'حاضر' : 'غائب' };
   });
