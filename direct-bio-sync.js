@@ -1,27 +1,30 @@
-const ZKLib = require('zklib-js');
+const ZKLib = require('node-zklib');
 const store = require('./storage-manager');
 
 const BIO_DEVICES = ['10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216'];
 
-async function readDeviceData(ip) {
-  const zk = new ZKLib(ip, 4370, 6000, 4000);
-  try {
-    await zk.createSocket();
-    const usersRes = await zk.getUsers();
-    const logsRes = await zk.getAttendances();
-    await zk.disconnect();
-    return {
-      users: Array.isArray(usersRes?.data) ? usersRes.data : [],
-      logs: Array.isArray(logsRes?.data) ? logsRes.data : []
-    };
-  } catch (e) {
-    try { await zk.disconnect(); } catch (err) {}
-    return { users: [], logs: [] };
+async function readDeviceWithRetry(ip) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const zk = new ZKLib(ip, 4370, 15000, 4000);
+    try {
+      await zk.createSocket();
+      const usersRes = await zk.getUsers();
+      const logsRes = await zk.getAttendances();
+      await zk.disconnect();
+      return {
+        ip, ok: true,
+        users: Array.isArray(usersRes?.data) ? usersRes.data : [],
+        logs: Array.isArray(logsRes?.data) ? logsRes.data : []
+      };
+    } catch (e) {
+      try { await zk.disconnect(); } catch (err) {}
+    }
   }
+  return { ip, ok: false, users: [], logs: [] };
 }
 
 function isSameLocalDay(dateInput) {
-  if (!dateInput) return true;
+  if (!dateInput) return false;
   const d = new Date(dateInput), now = new Date();
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
@@ -30,8 +33,11 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   const roster = store.getRoster();
   if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة أولاً!' };
 
-  const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceData(ip)));
+  const devicesData = [];
+  for (const ip of BIO_DEVICES) devicesData.push(await readDeviceWithRetry(ip));
+
   const presentTokens = new Set();
+  const devSummary = [];
 
   for (const dev of devicesData) {
     const idToCardMap = new Map();
@@ -40,24 +46,21 @@ async function syncDirectBiometrics(onUpdatedCallback) {
       const card = String(u.cardno || '').trim();
       if (uid) idToCardMap.set(uid, card);
     }
+    const todayLogs = dev.logs.filter(l => isSameLocalDay(l.recordTime));
+    devSummary.push(`${dev.ip.split('.').pop()}: ${dev.ok ? todayLogs.length + ' بصمة' : 'غير متصل'}`);
 
-    for (const log of dev.logs) {
-      if (isSameLocalDay(log.recordTime) && log.deviceUserId) {
-        const rawId = String(log.deviceUserId).trim();
-        const card = idToCardMap.get(rawId) || '';
-        if (rawId) presentTokens.add(rawId);
-        if (card && card !== '0') presentTokens.add(card);
-      }
+    for (const log of todayLogs) {
+      const rawId = String(log.deviceUserId || '').trim();
+      const card = idToCardMap.get(rawId) || '';
+      if (rawId) presentTokens.add(rawId);
+      if (card && card !== '0') presentTokens.add(card);
     }
   }
 
   let presentCount = 0;
   const updatedRoster = roster.map(student => {
     const fullId = String(student.idNumber).trim();
-    const first9 = fullId.slice(0, 9);
-    const last9 = fullId.slice(-9);
-    const last5 = fullId.slice(-5);
-    const isPresent = presentTokens.has(fullId) || presentTokens.has(first9) || presentTokens.has(last9) || presentTokens.has(last5);
+    const isPresent = presentTokens.has(fullId) || presentTokens.has(fullId.slice(0, 9)) || presentTokens.has(fullId.slice(-9)) || presentTokens.has(fullId.slice(-5));
     if (isPresent) presentCount++;
     return { ...student, status: isPresent ? 'حاضر' : 'غائب' };
   });
@@ -65,9 +68,8 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   store.saveRoster(updatedRoster);
   if (onUpdatedCallback) onUpdatedCallback(updatedRoster.length);
   return {
-    success: true,
-    count: updatedRoster.length,
-    message: `تم التحديث المباشر من أجهزة البصمة الأربعة بنجاح!\nالحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.`
+    success: true, count: updatedRoster.length,
+    message: `الحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\nتفصيل الأجهزة: [${devSummary.join(' | ')}]`
   };
 }
 
