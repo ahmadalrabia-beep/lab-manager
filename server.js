@@ -1,6 +1,6 @@
 const express = require('express'), http = require('http'), WebSocket = require('ws'), path = require('path');
 const store = require('./storage-manager'), usbNet = require('./usb-network'), auth = require('./auth-verifier');
-const alamthal = require('./alamthal-sync'), fileDist = require('./file-distributor');
+const directBio = require('./direct-bio-sync'), fileDist = require('./file-distributor');
 const submissions = require('./student-submissions'), seating = require('./seating-store'), tickets = require('./tickets-store');
 const { setupWebSocket } = require('./ws-handler');
 
@@ -23,7 +23,15 @@ app.post('/api/server-config', (req, res) => {
   students.forEach(st => st.ws.readyState === WebSocket.OPEN && st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })));
   res.json({ success: true });
 });
-app.post('/api/sync-alamthal', async (req, res) => res.json(await alamthal.syncWithAlamthal(() => pushRoster())));
+app.post('/api/sync-biometrics', async (req, res) => res.json(await directBio.syncDirectBiometrics(() => pushRoster())));
+app.post('/api/import-noor-roster', (req, res) => {
+  if (Array.isArray(req.body.students) && req.body.students.length > 0) {
+    store.saveRoster(req.body.students);
+    pushRoster();
+    return res.json({ success: true, count: req.body.students.length, message: `تم استيراد ${req.body.students.length} طالب من نظام نور بنجاح!` });
+  }
+  res.json({ success: false, message: 'لم يتم العثور على بيانات طلاب صالحة في الملف' });
+});
 app.get('/api/students-db', (req, res) => res.json(store.getRoster()));
 app.get('/api/visitors-db', (req, res) => res.json(store.getVisitors()));
 app.post('/api/archive-visitors', (req, res) => { const count = store.archiveAndClearVisitors(); pushRoster(); res.json({ success: true, count }); });
@@ -43,6 +51,5 @@ app.post('/api/tickets/resolve', (req, res) => { tickets.resolveTicket(req.body.
 app.delete('/api/tickets', (req, res) => { tickets.clearTickets(); res.json({ success: true }); });
 
 setupWebSocket(wss, students, () => serverConfig, (t) => { teacherSocket = t; }, () => teacherSocket, pushRoster);
-setInterval(() => alamthal.syncWithAlamthal(() => pushRoster()), 60000);
-alamthal.syncWithAlamthal(() => pushRoster());
+setInterval(() => directBio.syncDirectBiometrics(() => pushRoster()), 60000);
 server.listen(3000, '0.0.0.0');
