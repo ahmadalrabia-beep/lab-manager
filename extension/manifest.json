@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dar Al-Hikma Lab & Exam Client",
-  "version": "4.1.0",
+  "version": "5.6.0",
   "description": "Classroom management, screen broadcast, timer, and exam client for Dar Al-Hikma High School",
   "icons": {
     "128": "icon128.png"
@@ -9,7 +9,6 @@
   "permissions": [
     "tabs",
     "activeTab",
-    "scripting",
     "storage",
     "browsingData",
     "alarms",
