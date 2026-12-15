@@ -1,6 +1,6 @@
 {
   "name": "chromeos-lab-manager",
-  "version": "5.5.0",
+  "version": "5.6.0",
   "description": "Independent Classroom & Exam Center Management System for Dar Al-Hikma School",
   "main": "electron-main.js",
   "scripts": {
