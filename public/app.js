@@ -52,17 +52,25 @@ function updateGrid(list) {
 
 function sendGlobalCommand(command) { ws.send(JSON.stringify({ type: 'teacher_command', target: 'all', labFilter: document.getElementById('labSelect').value, command })); }
 function sendSingleCommand(action) { if (focusedStudentId) ws.send(JSON.stringify({ type: 'teacher_command', target: focusedStudentId, command: { action } })); }
-function sendUrl(examMode) { const url = document.getElementById('urlInput').value.trim(); if (!url) return alert('أدخل الرابط أولاً'); if (examMode) { isWhitelistActive = true; document.getElementById('whitelistToggleBtn').textContent = '🛡️ حصر: نعم'; } sendGlobalCommand({ action: 'open_url', url, examMode }); }
-function toggleGlobalMute() { isMutedAll = !isMutedAll; document.getElementById('muteToggleBtn').textContent = isMutedAll ? '🔇 مكتوم' : '🔊 مسموح'; sendGlobalCommand({ action: 'set_mute', mute: isMutedAll }); }
-function toggleWhitelistMode() { isWhitelistActive = !isWhitelistActive; document.getElementById('whitelistToggleBtn').textContent = isWhitelistActive ? '🛡️ حصر: نعم' : '🛡️ حصر: لا'; sendGlobalCommand({ action: 'set_whitelist', enabled: isWhitelistActive, allowedUrl: document.getElementById('urlInput').value.trim() }); }
-function toggleMaintenanceMode() { isMaintenance = !isMaintenance; document.getElementById('maintToggleBtn').textContent = isMaintenance ? '🔧 صيانة: نعم' : '🔧 صيانة: لا'; sendGlobalCommand({ action: 'set_maintenance', enabled: isMaintenance }); }
+function sendUrl(examMode) { const url = document.getElementById('urlInput').value.trim(); if (!url) return alert('أدخل الرابط أولاً'); if (examMode) { isWhitelistActive = true; document.getElementById('whitelistToggleBtn').textContent = '🛡️ وضع الحصر: نعم'; } sendGlobalCommand({ action: 'open_url', url, examMode }); }
+function toggleGlobalMute() { isMutedAll = !isMutedAll; document.getElementById('muteToggleBtn').textContent = isMutedAll ? '🔇 الصوت: مكتوم' : '🔊 الصوت: مسموح'; sendGlobalCommand({ action: 'set_mute', mute: isMutedAll }); }
+function toggleWhitelistMode() { isWhitelistActive = !isWhitelistActive; document.getElementById('whitelistToggleBtn').textContent = isWhitelistActive ? '🛡️ وضع الحصر: نعم' : '🛡️ وضع الحصر: لا'; sendGlobalCommand({ action: 'set_whitelist', enabled: isWhitelistActive, allowedUrl: document.getElementById('urlInput').value.trim() }); }
+function toggleMaintenanceMode() { isMaintenance = !isMaintenance; document.getElementById('maintToggleBtn').textContent = isMaintenance ? '🔧 وضع الصيانة: نعم' : '🔧 وضع الصيانة: لا'; sendGlobalCommand({ action: 'set_maintenance', enabled: isMaintenance }); }
 function resetBatch() { if (confirm('تصفير الجلسة لجميع الأجهزة المعروضة؟')) sendGlobalCommand({ action: 'wipe_session' }); }
 function deepCleanAll() { if (confirm('حذف جميع الإضافات والإشارات والبيانات من الأجهزة؟')) sendGlobalCommand({ action: 'deep_clean' }); }
 
 function handleVisitorsCSV(event) {
   const file = event.target.files[0]; if (!file) return;
   const reader = new FileReader();
-  reader.onload = (e) => { const visitors = e.target.result.split('\n').slice(1).filter(l => l.trim()).map(l => { const c = l.split(','); return { name: c[0]?.trim(), idNumber: c[1]?.trim(), password: c[2]?.trim() || '' }; }).filter(v => v.name && v.idNumber); ws.send(JSON.stringify({ type: 'upload_visitors', visitors })); alert(`تم تحميل ${visitors.length} مختبر زائر!`); openVisitorsModal(); };
+  reader.onload = (e) => {
+    const visitors = e.target.result.split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => {
+      const c = l.split(/[,;\t]/).map(x => x.replace(/^"|"$/g, '').trim());
+      return { name: c[0] || '', idNumber: c[1] || '', email: c[2] || '', password: c[3] || '' };
+    }).filter(v => v.name && v.idNumber);
+    ws.send(JSON.stringify({ type: 'upload_visitors', visitors }));
+    alert(`تم تحميل (${visitors.length}) مختبر زائر ببياناتهم الكاملة (الاسم، الهوية، البريد، كلمة المرور)!`);
+    openVisitorsModal();
+  };
   reader.readAsText(file, 'UTF-8');
 }
 
