@@ -5,10 +5,8 @@ async function requestClearBioDevices() {
   const preview = await (await fetch('/api/bio-logs-preview')).json();
   if (!preview.allowed) return alert(preview.message);
   if (preview.total === 0) return alert('✅ ذاكرة أجهزة البصمة نظيفة تماماً (0 سجل متراكم).');
-
   const confirmMsg = `⚠️ تنبيه أمني قبل الحذف:\nتم العثور على إجمالي (${preview.total}) سجل حضور متراكم:\n\n${preview.detailsText}\n\nملاحظة: سيتم حذف سجلات التواريخ فقط وستبقى أسماء وبصمات الطلاب سليمة 100%.\nهل أنت متأكد من رغبتك في تصفير هذه السجلات الآن؟`;
   if (!confirm(confirmMsg)) return;
-
   const res = await (await fetch('/api/bio-logs-clear', { method: 'POST' })).json();
   alert(res.message);
 }
@@ -53,6 +51,11 @@ function handleNoorCSVUpload(event) {
   reader.readAsText(file, 'UTF-8');
 }
 
-async function openVisitorsModal() { document.getElementById('visitorsModal').classList.remove('hidden'); visitorsDbCache = await (await fetch('/api/visitors-db')).json(); document.getElementById('visitorsCountDisplay').textContent = visitorsDbCache.length; document.getElementById('visitorsDbBody').innerHTML = visitorsDbCache.map((v, i) => `<tr><td>${i + 1}</td><td><strong>${v.name}</strong></td><td>${v.idNumber}</td><td>${v.password || '-'}</td></tr>`).join(''); }
+async function openVisitorsModal() {
+  document.getElementById('visitorsModal').classList.remove('hidden');
+  visitorsDbCache = await (await fetch('/api/visitors-db')).json();
+  document.getElementById('visitorsCountDisplay').textContent = visitorsDbCache.length;
+  document.getElementById('visitorsDbBody').innerHTML = visitorsDbCache.map((v, i) => `<tr><td>${i + 1}</td><td><strong>${v.name}</strong></td><td>${v.idNumber}</td><td dir="ltr">${v.email || '-'}</td><td dir="ltr">${v.password || '-'}</td></tr>`).join('');
+}
 function closeVisitorsModal() { document.getElementById('visitorsModal').classList.add('hidden'); }
 async function archiveVisitorsNow() { if (!confirm('هل انتهت دورة الاختبار وتريد أرشفة المختبرين الزوار وحذفهم؟')) return; const data = await (await fetch('/api/archive-visitors', { method: 'POST' })).json(); alert(`تمت أرشفة وحذف (${data.count}) مختبر زائر بنجاح!`); openVisitorsModal(); }
