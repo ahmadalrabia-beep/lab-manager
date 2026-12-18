@@ -8,7 +8,8 @@ const app = express(), server = http.createServer(app), wss = new WebSocket.Serv
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '50mb' }));
 
-let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب' }, teacherSocket = null;
+let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب', openAccessMode: false, allowedDomain: '' };
+let teacherSocket = null;
 const students = new Map();
 
 function pushRoster() {
@@ -18,19 +19,25 @@ function pushRoster() {
 
 app.get('/api/server-info', (req, res) => res.json({ ip: usbNet.getLocalIP(), port: 3000, ...serverConfig, studentsCount: store.getRoster().length, visitorsCount: store.getVisitors().length, seatingMap: seating.getSeatingMap() }));
 app.post('/api/server-config', (req, res) => {
-  if (req.body.labName) serverConfig.labName = req.body.labName;
-  if (req.body.teacherName) serverConfig.teacherName = req.body.teacherName;
-  students.forEach(st => st.ws.readyState === WebSocket.OPEN && st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig })));
+  Object.assign(serverConfig, req.body);
+  students.forEach(st => {
+    if (st.ws.readyState === WebSocket.OPEN) {
+      st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig }));
+      if (typeof req.body.openAccessMode === 'boolean') {
+        st.ws.send(JSON.stringify({ action: req.body.openAccessMode ? 'unlock' : 'wipe_session' }));
+      }
+    }
+  });
   res.json({ success: true });
 });
+
 app.post('/api/sync-biometrics', async (req, res) => res.json(await directBio.syncDirectBiometrics(() => pushRoster())));
 app.post('/api/import-noor-roster', (req, res) => {
   if (Array.isArray(req.body.students) && req.body.students.length > 0) {
-    store.saveRoster(req.body.students);
-    pushRoster();
-    return res.json({ success: true, count: req.body.students.length, message: `تم استيراد ${req.body.students.length} طالب من نظام نور بنجاح!` });
+    store.saveRoster(req.body.students); pushRoster();
+    return res.json({ success: true, count: req.body.students.length, message: `تم استيراد ${req.body.students.length} طالب بنجاح!` });
   }
-  res.json({ success: false, message: 'لم يتم العثور على بيانات طلاب صالحة في الملف' });
+  res.json({ success: false, message: 'لم يتم العثور على بيانات صالحة' });
 });
 app.get('/api/students-db', (req, res) => res.json(store.getRoster()));
 app.get('/api/visitors-db', (req, res) => res.json(store.getVisitors()));
