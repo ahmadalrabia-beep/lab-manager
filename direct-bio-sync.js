@@ -4,56 +4,44 @@ const store = require('./storage-manager');
 const BIO_DEVICES = new Array('10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216');
 let trackedDateStr = '';
 
-async function readDeviceDeep(ip) {
+async function connectZkDevice(ip) {
   const ports = new Array(4000, 5200, 0);
   for (const inport of ports) {
     const zk = new ZKLib(ip, 4370, 20000, inport);
-    try {
-      await zk.createSocket();
-      const usersRes = await zk.getUsers();
-      const logsRes = await zk.getAttendances();
-      await zk.disconnect();
-      const users = Array.isArray(usersRes?.data) ? usersRes.data : new Array();
-      const logs = Array.isArray(logsRes?.data) ? logsRes.data : new Array();
-      if (users.length > 0 || logs.length > 0) return { ip, ok: true, users, logs };
-    } catch (e) {
-      try { await zk.disconnect(); } catch (err) {}
-    }
+    try { await zk.createSocket(); return zk; } catch (e) { try { await zk.disconnect(); } catch (err) {} }
   }
-  return { ip, ok: false, users: new Array(), logs: new Array() };
+  return null;
+}
+
+async function readDeviceDeep(ip) {
+  const zk = await connectZkDevice(ip);
+  if (!zk) return { ip, ok: false, users: new Array(), logs: new Array() };
+  try {
+    const usersRes = await zk.getUsers(), logsRes = await zk.getAttendances();
+    await zk.disconnect();
+    return { ip, ok: true, users: Array.isArray(usersRes?.data) ? usersRes.data : new Array(), logs: Array.isArray(logsRes?.data) ? logsRes.data : new Array() };
+  } catch (e) { try { await zk.disconnect(); } catch (err) {} return { ip, ok: false, users: new Array(), logs: new Array() }; }
 }
 
 function getLocalDayKey(dateInput) {
   const d = dateInput ? new Date(dateInput) : new Date();
-  if (isNaN(d.getTime()) || d.getFullYear() < 2024) return '';
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  return (isNaN(d.getTime()) || d.getFullYear() < 2024) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
 async function syncDirectBiometrics(onUpdatedCallback) {
   const roster = store.getRoster();
   if (!roster.length) return { success: false, message: 'يرجى استيراد كشف طلاب المدرسة أولاً!' };
-
-  const todayKey = getLocalDayKey(new Date());
-  const isNewDay = trackedDateStr !== todayKey;
-  trackedDateStr = todayKey;
-
+  const todayKey = getLocalDayKey(new Date()), isNewDay = trackedDateStr !== todayKey; trackedDateStr = todayKey;
   const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceDeep(ip)));
-  const presentTokens = new Set();
-  const devSummary = new Array();
+  const presentTokens = new Set(), devSummary = new Array();
 
   for (const dev of devicesData) {
     const idToCardMap = new Map();
-    for (const u of dev.users) {
-      const uid = String(u.userId || u.uid || '').trim();
-      const card = String(u.cardno || '').trim();
-      if (uid) idToCardMap.set(uid, card);
-    }
+    for (const u of dev.users) { const uid = String(u.userId || u.uid || '').trim(), card = String(u.cardno || '').trim(); if (uid) idToCardMap.set(uid, card); }
     const todayLogs = dev.logs.filter(l => getLocalDayKey(l.recordTime) === todayKey);
     devSummary.push(`جهاز ${dev.ip.split('.').pop()}: (${todayLogs.length})`);
-
     for (const log of todayLogs) {
-      const rawId = String(log.deviceUserId || '').trim();
-      const card = idToCardMap.get(rawId) || '';
+      const rawId = String(log.deviceUserId || '').trim(), card = idToCardMap.get(rawId) || '';
       if (rawId) presentTokens.add(rawId);
       if (card && card !== '0') presentTokens.add(card);
     }
@@ -63,18 +51,32 @@ async function syncDirectBiometrics(onUpdatedCallback) {
   const updatedRoster = roster.map(student => {
     const fullId = String(student.idNumber).trim();
     const matchedNow = presentTokens.has(fullId) || presentTokens.has(fullId.slice(0, 9)) || presentTokens.has(fullId.slice(-9)) || presentTokens.has(fullId.slice(-5));
-    const wasAlreadyPresentToday = !isNewDay && student.status === 'حاضر';
-    const isPresent = matchedNow || wasAlreadyPresentToday;
+    const isPresent = matchedNow || (!isNewDay && student.status === 'حاضر');
     if (isPresent) presentCount++;
     return { ...student, status: isPresent ? 'حاضر' : 'غائب' };
   });
-
   store.saveRoster(updatedRoster);
   if (onUpdatedCallback) onUpdatedCallback(updatedRoster.length);
-  return {
-    success: true, count: updatedRoster.length,
-    message: `✅ تم التحديث التراكمي السريع!\nإجمالي الحاضرين اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\n${devSummary.join(' | ')}`
-  };
+  return { success: true, count: updatedRoster.length, message: `✅ تم التحديث التراكمي!\nالحاضرون اليوم: (${presentCount}) من أصل (${updatedRoster.length}) طالب.\n${devSummary.join(' | ')}` };
 }
 
-module.exports = { syncDirectBiometrics };
+async function previewDeviceLogsCount() {
+  if (new Date().getHours() < 11) return { allowed: false, message: '⛔ عملية محمية: لا يُسمح بحذف سجلات البصمة قبل الساعة 11:00 صباحاً لتجنب التأثير على رصد الحضور الصباحي!' };
+  const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceDeep(ip)));
+  let total = 0;
+  const details = devicesData.map(d => { total += d.logs.length; return `• جهاز (${d.ip}): ${d.ok ? d.logs.length + ' سجل' : 'غير متصل'}`; });
+  return { allowed: true, total, detailsText: details.join('\n') };
+}
+
+async function executeClearDeviceLogs() {
+  if (new Date().getHours() < 11) return { success: false, message: '⛔ مرفوض: الوقت قبل الساعة 11:00 صباحاً.' };
+  const results = new Array();
+  for (const ip of BIO_DEVICES) {
+    const zk = await connectZkDevice(ip);
+    if (zk) { try { await zk.clearAttendanceLog(); results.push(`✅ ${ip}: تم التصفير`); await zk.disconnect(); } catch (e) { results.push(`❌ ${ip}: فشل`); } }
+    else results.push(`⚠️ ${ip}: غير متصل`);
+  }
+  return { success: true, message: `تم تنفيذ عملية تصفير سجلات الحضور (مع بقاء بيانات وبصمات الطلاب سليمة 100%):\n${results.join('\n')}` };
+}
+
+module.exports = { syncDirectBiometrics, previewDeviceLogsCount, executeClearDeviceLogs };
