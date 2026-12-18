@@ -4,6 +4,13 @@ const store = require('./storage-manager');
 const BIO_DEVICES = new Array('10.5.50.6', '10.5.50.214', '10.5.50.215', '10.5.50.216');
 let trackedDateStr = '';
 
+function isClearAllowedNow() {
+  const now = new Date();
+  const day = now.getDay(); // 5 = الجمعة، 6 = السبت
+  if (day === 5 || day === 6) return true;
+  return now.getHours() >= 11;
+}
+
 async function connectZkDevice(ip) {
   const ports = new Array(4000, 5200, 0);
   for (const inport of ports) {
@@ -61,7 +68,7 @@ async function syncDirectBiometrics(onUpdatedCallback) {
 }
 
 async function previewDeviceLogsCount() {
-  if (new Date().getHours() < 11) return { allowed: false, message: '⛔ عملية محمية: لا يُسمح بحذف سجلات البصمة قبل الساعة 11:00 صباحاً لتجنب التأثير على رصد الحضور الصباحي!' };
+  if (!isClearAllowedNow()) return { allowed: false, message: '⛔ عملية محمية: في أيام الدراسة لا يُسمح بحذف سجلات البصمة قبل الساعة 11:00 صباحاً (متاح دائماً يومي الجمعة والسبت)!' };
   const devicesData = await Promise.all(BIO_DEVICES.map(ip => readDeviceDeep(ip)));
   let total = 0;
   const details = devicesData.map(d => { total += d.logs.length; return `• جهاز (${d.ip}): ${d.ok ? d.logs.length + ' سجل' : 'غير متصل'}`; });
@@ -69,7 +76,7 @@ async function previewDeviceLogsCount() {
 }
 
 async function executeClearDeviceLogs() {
-  if (new Date().getHours() < 11) return { success: false, message: '⛔ مرفوض: الوقت قبل الساعة 11:00 صباحاً.' };
+  if (!isClearAllowedNow()) return { success: false, message: '⛔ مرفوض: غير مسموح في هذا التوقيت.' };
   const results = new Array();
   for (const ip of BIO_DEVICES) {
     const zk = await connectZkDevice(ip);
