@@ -34,6 +34,13 @@ app.post('/api/sync-biometrics', async (req, res) => res.json(await directBio.sy
 app.get('/api/bio-logs-preview', async (req, res) => res.json(await directBio.previewDeviceLogsCount()));
 app.post('/api/bio-logs-clear', async (req, res) => res.json(await directBio.executeClearDeviceLogs()));
 
+app.get('/api/download-extension', (req, res) => {
+  const buf = usbNet.createExtensionZipBuffer(__dirname);
+  res.setHeader('Content-Disposition', 'attachment; filename="dar-alhikma-extension.zip"');
+  res.setHeader('Content-Type', 'application/zip');
+  res.send(buf);
+});
+
 app.post('/api/import-noor-roster', (req, res) => {
   if (Array.isArray(req.body.students) && req.body.students.length > 0) {
     store.saveRoster(req.body.students); pushRoster();
@@ -48,8 +55,6 @@ app.post('/api/toggle-student-status', (req, res) => { const list = store.getRos
 app.post('/api/verify-student', (req, res) => { const r = auth.verifyStudent(req.body.studentId, req.body.civilId, req.body.deviceId, students, serverConfig.teacherName); if (r.alert && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: r.dev?.pcName, labName: r.dev?.labName, studentName: 'تنبيه أمني', url: r.alert })); res.json({ ...r, visitorExamUrl: serverConfig.visitorExamUrl }); });
 app.get('/api/logs', (req, res) => res.json(store.getLogs()));
 app.delete('/api/logs', (req, res) => { store.clearLogs(); res.json({ success: true }); });
-app.get('/api/usb-drives', (req, res) => usbNet.getUsbDrives(drives => res.json({ drives })));
-app.post('/api/prepare-usb', (req, res) => usbNet.prepareUsb(req.body.drive, req.body.format, __dirname, (err, message) => err ? res.status(500).json({ success: false, message: err }) : res.json({ success: true, message })));
 app.post('/api/distribute-file', (req, res) => { const savedName = fileDist.saveSharedFile(req.body.fileName, req.body.fileData), f = req.body.labFilter || 'الكل'; students.forEach(s => (!f || f === 'الكل' || s.labName === f) && s.ws.readyState === WebSocket.OPEN && s.ws.send(JSON.stringify({ action: 'download_file', fileName: savedName }))); res.json({ success: true, fileName: savedName }); });
 app.get('/shared-file', (req, res) => { const f = fileDist.getSharedFile(); f ? res.download(f.path, f.name) : res.status(404).send('No file'); });
 app.post('/api/submit-work', (req, res) => { const st = students.get(req.body.deviceId); const saved = submissions.saveStudentWork(st?.studentClass, st?.studentName, st?.pcName, req.body.fileName, req.body.fileData); if (teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'work_submitted', studentName: st?.studentName || req.body.deviceId, fileName: saved.file })); res.json({ success: true }); });
