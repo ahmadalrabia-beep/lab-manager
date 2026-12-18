@@ -1,38 +1,52 @@
 const store = require('./storage-manager');
 
-function verifyStudent(studentId, civilId, deviceId, studentsMap, teacherName) {
-  const record = store.getCombinedFullRoster().find(s => s.idNumber === studentId);
-  if (!record) return { success: false, message: 'البيانات غير موجودة في النظام!' };
+function verifyStudent(studentId, civilId, deviceId, activeStudentsMap, teacherName) {
+  const cleanCivil = String(civilId || '').trim();
+  if (!cleanCivil) return { success: false, message: 'يرجى إدخال رقم السجل المدني.' };
 
-  if (record.status && !['حاضر', 'present', '1'].includes(record.status)) {
-    return { success: false, message: 'عذراً، الطالب مسجل كـ (غائب) في نظام البصمة اليوم!' };
-  }
+  const allStudents = store.getRoster();
+  const allVisitors = store.getVisitors();
+  let matched = null;
 
-  const dev = studentsMap.get(deviceId);
-  if (String(record.idNumber).trim() !== String(civilId).trim()) {
-    if (dev) {
-      store.appendLog({
-        event: '⚠️ فشل السجل المدني', labName: dev.labName, pcName: dev.pcName,
-        studentName: record.name, studentClass: record.studentClass, teacherName, url: '-'
-      });
+  if (studentId === 'VISITOR_DIRECT') {
+    matched = allVisitors.find(v => String(v.idNumber).trim() === cleanCivil);
+    if (!matched) return { success: false, message: 'عذراً، رقم السجل المدني غير مدرج في كشف المختبرين الزوار!' };
+  } else {
+    const combined = [...allStudents, ...allVisitors];
+    matched = combined.find(s => String(s.id) === String(studentId));
+    if (!matched) return { success: false, message: 'لم يتم العثور على الاسم في الكشوفات.' };
+    if (String(matched.idNumber).trim() !== cleanCivil) {
+      return { success: false, message: 'رقم السجل المدني غير مطابق للاسم المختار!' };
     }
-    return { success: false, message: 'رقم السجل المدني غير صحيح!' };
   }
 
-  for (const [otherId, st] of studentsMap.entries()) {
-    if (otherId !== deviceId && st.civilId === civilId) {
-      const msg = `محاولة انتحال! (${dev ? dev.pcName : deviceId}) حاول الدخول باسم (${record.name}) المسجل على (${st.pcName})`;
-      store.appendLog({
-        event: '🚨 محاولة انتحال', labName: dev ? dev.labName : '-', pcName: dev ? dev.pcName : '-',
-        studentName: record.name, studentClass: record.studentClass, teacherName, url: msg
-      });
-      return { success: false, message: 'هذا الحساب مسجل دخوله حالياً على جهاز آخر!', alert: msg, dev };
+  if (matched.type === 'school') {
+    const isPresent = !matched.status || ['حاضر', 'present', '1'].includes(matched.status);
+    if (!isPresent) {
+      return { success: false, message: 'عذراً، حالتك مسجلة (غائب) في البصمة اليوم. يرجى مراجعة المعلم.' };
+    }
+  }
+
+  for (const [otherDevId, devInfo] of activeStudentsMap.entries()) {
+    if (otherDevId !== deviceId && devInfo.civilId === cleanCivil) {
+      return {
+        success: false,
+        message: `هذا السجل المدني مسجل الدخول حالياً على جهاز آخر (${devInfo.pcName})!`,
+        alert: `🚨 محاولة تكرار السجل المدني (${matched.name}) على جهازين!`
+      };
     }
   }
 
   return {
     success: true,
-    student: { name: record.name, studentClass: record.studentClass, idNumber: record.idNumber, password: record.password || '' }
+    student: {
+      name: matched.name,
+      studentClass: matched.studentClass || 'مختبر زائر',
+      idNumber: matched.idNumber,
+      email: matched.email || '',
+      password: matched.password || '',
+      type: matched.type
+    }
   };
 }
 
