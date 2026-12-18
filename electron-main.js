@@ -1,15 +1,27 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage } = require('electron');
-const path = require('path');
 require('./server');
 
 let mainWindow = null;
 let tray = null;
 
-// أيقونة زرقاء واضحة 16x16 بصيغة PNG مدمجة
-const TRAY_ICON_DATA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWklEQVR4nGNgGAWjgP6AgaEBxGYD4v9Q/B9dfQMQ/4diRiT1jED8H4r/I6uH8RmR1LOgqGdkZPwPxQxQ/B8X/48sPwpGAd0B+gU5FLej6x8Fo4B+gAEEAAAd6B4R2kE5+wAAAABJRU5ErkJggg==';
+function createSolidTrayIcon() {
+  const size = 16;
+  const buf = Buffer.alloc(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const idx = (y * size + x) * 4;
+      const isBorder = x === 0 || y === 0 || x === size - 1 || y === size - 1;
+      buf[idx] = isBorder ? 255 : 199;     // B
+      buf[idx + 1] = isBorder ? 255 : 132; // G
+      buf[idx + 2] = isBorder ? 255 : 2;   // R (#0284c7)
+      buf[idx + 3] = 255;                  // Alpha (غير شفاف)
+    }
+  }
+  return nativeImage.createFromBuffer(buf, { width: size, height: size });
+}
 
 function createWindow() {
-  const iconImg = nativeImage.createFromDataURL(TRAY_ICON_DATA);
+  const iconImg = createSolidTrayIcon();
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -30,7 +42,7 @@ function createWindow() {
 }
 
 function createTray() {
-  const iconImg = nativeImage.createFromDataURL(TRAY_ICON_DATA);
+  const iconImg = createSolidTrayIcon();
   tray = new Tray(iconImg);
   const contextMenu = Menu.buildFromTemplate([
     { label: '🏫 فتح لوحة إدارة المعامل', click: () => mainWindow.show() },
