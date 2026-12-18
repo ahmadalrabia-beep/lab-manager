@@ -8,35 +8,27 @@
 <body>
   <aside class="sidebar">
     <div class="sidebar-brand"><span style="font-size:1.8rem;">🏫</span><div><h2>ثانوية دار الحكمة</h2><small>إدارة المعامل والاختبارات</small></div></div>
-    <div class="nav-section">أوضاع التشغيل والدخول</div>
-    <button id="openAccessBtn" class="nav-btn active-amber" onclick="toggleOpenAccessMode()">🔒 الدخول: مقيد للطلاب</button>
+    <div class="nav-section">التحكم بالحصة</div>
     <button class="nav-btn active-red" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">⏸️ قفل الشاشات</button>
-    <button class="nav-btn" onclick="sendGlobalCommand({ action: 'standby' })">🌙 وضع الاستعداد</button>
     <button class="nav-btn active-green" onclick="sendGlobalCommand({ action: 'unlock' })">▶️ فتح الشاشات</button>
-    <button class="nav-btn" onclick="resetBatch()">🔄 تصفير الجلسة</button>
-    <button class="nav-btn" onclick="deepCleanAll()">🧹 تنظيف عميق</button>
-    <div class="nav-section">التحكم بالمواقع والتفاعل</div>
-    <button class="nav-btn active-blue" onclick="configureAllowedWebsites()">🌐 حصر التصفح بصفحة محددة</button>
-    <button id="broadcastBtn" class="nav-btn" onclick="toggleTeacherBroadcast()">📺 بث شاشتي للطلاب</button>
+    <button class="nav-btn" onclick="sendGlobalCommand({ action: 'standby' })">🌙 وضع الاستعداد</button>
+    <button class="nav-btn active-amber" onclick="resetBatch()">🔄 تصفير الجلسة</button>
+    <div class="nav-section">التفاعل والبث</div>
+    <button id="broadcastBtn" class="nav-btn active-blue" onclick="toggleTeacherBroadcast()">📺 بث شاشتي للطلاب</button>
     <button class="nav-btn" onclick="openWhiteboardModal()">✏️ السبورة البيضاء</button>
     <button class="nav-btn" onclick="sendTickerMessage()">📢 شريط الإعلان</button>
     <button class="nav-btn" onclick="startExamTimer()">⏱️ مؤقت الاختبار</button>
     <label for="shareWorkFile" class="nav-btn">📤 إرسال ملف للطلاب</label><input type="file" id="shareWorkFile" style="display:none;" onchange="handleShareFile(event)">
     <button class="nav-btn active-purple" onclick="launchQuickPoll()">📊 استبيان سريع</button>
-    <div class="nav-section">البصمة والبيانات المستقلة</div>
-    <button id="muteToggleBtn" class="nav-btn" onclick="toggleGlobalMute()">🔇 الصوت: مكتوم</button>
-    <button id="whitelistToggleBtn" class="nav-btn" onclick="toggleWhitelistMode()">🛡️ وضع الحصر: لا</button>
-    <button id="maintToggleBtn" class="nav-btn" onclick="toggleMaintenanceMode()">🔧 وضع الصيانة: لا</button>
-    <button id="seatingToggleBtn" class="nav-btn" onclick="toggleSeatingView()">🗺️ خريطة الطاولات</button>
+    <div class="nav-section">الطلاب والبصمة</div>
     <button class="nav-btn active-blue" onclick="syncBiometricsNow()">👆 تحديث البصمة المباشر</button>
-    <button class="nav-btn active-red" onclick="requestClearBioDevices()">🧹 تصفير ذاكرة البصمة</button>
     <button class="nav-btn" onclick="openStudentsModal()">👥 طلاب المدرسة (نور)</button>
     <button class="nav-btn" onclick="openVisitorsModal()">🧑‍💼 المختبرون الزوار</button>
     <button class="nav-btn" onclick="openAttendanceReport()">📋 كشف الحصة</button>
-    <button class="nav-btn" onclick="openTicketsModal()">🛠️ تذاكر الأعطال</button>
-    <button class="nav-btn" onclick="prepareUsbFlash()">💾 تجهيز الفلاشة</button>
     <button class="nav-btn" onclick="openLogsModal()">📊 السجل والطباعة</button>
-    <button class="nav-btn" onclick="openHealthModal()">🩺 حالة الأجهزة</button>
+    <div style="margin-top:auto;padding-top:10px;border-top:1px solid #e2e8f0;">
+      <button class="nav-btn active-blue" style="justify-content:center;font-weight:700;" onclick="openSettingsModal()">⚙️ إعدادات المعمل والصيانة</button>
+    </div>
   </aside>
   <div class="main-wrapper">
     <header class="topbar">
@@ -44,7 +36,6 @@
       <div class="profile-bar">
         <select id="labSelect" onchange="saveTeacherProfile()"><option value="المعمل الأول">المعمل الأول</option><option value="المعمل الثاني">المعمل الثاني</option><option value="ركن المعرفة">ركن المعرفة</option><option value="معمل اللابتوبات">معمل اللابتوبات</option><option value="الكل">جميع المعامل</option></select>
         <input type="text" id="teacherNameInput" placeholder="اسم المعلم..." onchange="saveTeacherProfile()">
-        <button id="themeToggleBtn" class="btn neutral" onclick="toggleDarkTheme()">🌓 ليلي</button>
         <span id="serverIpBadge" class="pill-badge info">IP: ...</span><span id="connectionStatus" class="pill-badge online">متصل</span>
       </div>
     </header>
