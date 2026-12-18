@@ -1,22 +1,28 @@
-function renderCheckInCard(classOptions, teacherName, labName, pcName) {
+function renderCheckInCard(classOptions, teacherName, labName, pcName, isVisitorMode = false) {
+  const studentFields = isVisitorMode ? '' : `
+    <div style="text-align:right;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">1️⃣ اختر الشعبة / الفصل:</label>
+      <select id="lab-class-select" style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر شعبتك أولاً --</option>${classOptions}</select>
+    </div>
+    <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">2️⃣ اختر اسمك من قائمة الحاضرين:</label>
+      <select id="lab-student-select" disabled style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر الشعبة أولاً --</option></select>
+    </div>`;
+
+  const titleMain = isVisitorMode ? 'أهلاً بك ضيفنا العزيز في مركز الاختبارات' : 'مرحباً بك في معمل الحاسب';
+  const idLabel = isVisitorMode ? '🪪 أدخل رقم السجل المدني الخاص بك لعرض بيانات الاختبار:' : '3️⃣ رقم السجل المدني:';
+
   return `
-    <div style="background:rgba(30,41,59,0.75);backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,0.16);padding:32px 36px;border-radius:22px;width:470px;max-width:92vw;text-align:center;box-shadow:0 25px 50px rgba(0,0,0,0.65);">
+    <div style="background:rgba(30,41,59,0.82);backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,0.18);padding:32px 36px;border-radius:22px;width:470px;max-width:92vw;text-align:center;box-shadow:0 25px 50px rgba(0,0,0,0.65);">
       <div style="display:inline-flex;align-items:center;gap:8px;background:rgba(56,189,248,0.15);border:1px solid rgba(56,189,248,0.3);color:#38bdf8;padding:6px 16px;border-radius:999px;font-size:0.85rem;font-weight:bold;margin-bottom:12px;">
         <span>🏫 ${labName}</span>${pcName ? `<span>• 💻 ${pcName}</span>` : ''}
       </div>
-      <h1 style="margin:0 0 6px 0;font-size:1.6rem;font-weight:700;color:#ffffff;">مرحباً بك في معمل الحاسب</h1>
-      <h2 style="margin:0 0 14px 0;font-size:1.15rem;color:#38bdf8;font-weight:600;">في مدرسة دار الحكمة</h2>
-      <div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.3);padding:10px 16px;border-radius:12px;margin-bottom:16px;font-size:0.95rem;color:#6ee7b7;">
-        👨‍🏫 المعلم المشرف حالياً: <strong id="activeTeacherDisplay" style="color:#ffffff;">${teacherName}</strong>
+      <h1 style="margin:0 0 6px 0;font-size:1.5rem;font-weight:700;color:#ffffff;">${titleMain}</h1>
+      <h2 style="margin:0 0 14px 0;font-size:1.1rem;color:#38bdf8;font-weight:600;">ثانوية دار الحكمة</h2>
+      <div style="background:rgba(16,185,129,0.15);border:1px solid rgba(16,185,129,0.3);padding:10px 16px;border-radius:12px;margin-bottom:16px;font-size:0.92rem;color:#6ee7b7;">
+        👨‍🏫 المشرف المسؤول: <strong id="activeTeacherDisplay" style="color:#ffffff;">${teacherName}</strong>
       </div>
-      <div style="text-align:right;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">1️⃣ اختر الشعبة / الفصل:</label>
-        <select id="lab-class-select" style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر شعبتك أولاً --</option>${classOptions}</select>
-      </div>
-      <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">2️⃣ اختر اسمك من قائمة الحاضرين:</label>
-        <select id="lab-student-select" disabled style="width:100%;padding:11px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;font-size:0.95rem;"><option value="">-- اختر الشعبة أولاً --</option></select>
-      </div>
-      <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">3️⃣ رقم السجل المدني:</label>
-        <input type="password" id="lab-civil-id" inputmode="numeric" placeholder="أدخل رقم السجل المدني" style="width:100%;padding:11px 14px;margin-top:5px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(15,23,42,0.85);color:white;box-sizing:border-box;font-size:1rem;">
+      ${studentFields}
+      <div style="text-align:right;margin-top:12px;"><label style="font-size:0.88rem;color:#cbd5e1;font-weight:600;">${idLabel}</label>
+        <input type="text" id="lab-civil-id" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" inputmode="numeric" placeholder="أدخل رقم السجل المدني" style="width:100%;padding:12px 14px;margin-top:6px;border-radius:10px;border:1px solid rgba(255,255,255,0.25);background:rgba(15,23,42,0.9);color:white;box-sizing:border-box;font-size:1.05rem;-webkit-text-security:disc;">
       </div>
       <div id="lab-login-error" style="color:#f87171;font-size:0.88rem;font-weight:bold;margin-top:10px;min-height:20px;"></div>
       <button id="lab-checkin-btn" style="width:100%;padding:13px;margin-top:6px;background:linear-gradient(135deg,#2563eb,#3b82f6);color:white;border:none;border-radius:12px;font-weight:bold;font-size:1.05rem;cursor:pointer;">🔐 تحقق وابدأ الجلسة</button>
