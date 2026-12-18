@@ -8,7 +8,7 @@ const app = express(), server = http.createServer(app), wss = new WebSocket.Serv
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '50mb' }));
 
-let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب', openAccessMode: false, allowedDomain: '' };
+let serverConfig = { labName: 'المعمل الأول', teacherName: 'معلم الحاسب', openAccessMode: false, visitorExamMode: false, visitorExamUrl: '' };
 let teacherSocket = null;
 const students = new Map();
 
@@ -24,6 +24,7 @@ app.post('/api/server-config', (req, res) => {
     if (st.ws.readyState === WebSocket.OPEN) {
       st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig }));
       if (typeof req.body.openAccessMode === 'boolean') st.ws.send(JSON.stringify({ action: req.body.openAccessMode ? 'unlock' : 'wipe_session' }));
+      if (typeof req.body.visitorExamMode === 'boolean') st.ws.send(JSON.stringify({ action: 'wipe_session' }));
     }
   });
   res.json({ success: true });
@@ -44,7 +45,7 @@ app.get('/api/students-db', (req, res) => res.json(store.getRoster()));
 app.get('/api/visitors-db', (req, res) => res.json(store.getVisitors()));
 app.post('/api/archive-visitors', (req, res) => { const count = store.archiveAndClearVisitors(); pushRoster(); res.json({ success: true, count }); });
 app.post('/api/toggle-student-status', (req, res) => { const list = store.getRoster(), st = list.find(s => s.idNumber === req.body.idNumber); if (st) { st.status = st.status === 'حاضر' ? 'غائب' : 'حاضر'; store.saveRoster(list); pushRoster(); } res.json({ success: true }); });
-app.post('/api/verify-student', (req, res) => { const r = auth.verifyStudent(req.body.studentId, req.body.civilId, req.body.deviceId, students, serverConfig.teacherName); if (r.alert && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: r.dev?.pcName, labName: r.dev?.labName, studentName: 'تنبيه أمني', url: r.alert })); res.json(r); });
+app.post('/api/verify-student', (req, res) => { const r = auth.verifyStudent(req.body.studentId, req.body.civilId, req.body.deviceId, students, serverConfig.teacherName); if (r.alert && teacherSocket?.readyState === WebSocket.OPEN) teacherSocket.send(JSON.stringify({ type: 'violation_alert', pcName: r.dev?.pcName, labName: r.dev?.labName, studentName: 'تنبيه أمني', url: r.alert })); res.json({ ...r, visitorExamUrl: serverConfig.visitorExamUrl }); });
 app.get('/api/logs', (req, res) => res.json(store.getLogs()));
 app.delete('/api/logs', (req, res) => { store.clearLogs(); res.json({ success: true }); });
 app.get('/api/usb-drives', (req, res) => usbNet.getUsbDrives(drives => res.json({ drives })));
