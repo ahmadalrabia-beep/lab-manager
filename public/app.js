@@ -20,11 +20,11 @@ fetch('/api/server-info').then(r => r.json()).then(info => {
 
 function saveTeacherProfile() { fetch('/api/server-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ labName: document.getElementById('labSelect').value, teacherName: document.getElementById('teacherNameInput').value.trim() || 'معلم الحاسب' }) }); }
 async function syncBiometricsNow() { const d = await (await fetch('/api/sync-biometrics', { method: 'POST' })).json(); if (d.success && d.count) document.getElementById('studentsCountDisplay').textContent = d.count; alert(d.message); }
-async function prepareUsbFlash() {
-  const data = await (await fetch('/api/usb-drives')).json();
-  if (!data.drives?.length) return alert('لم يتم العثور على فلاشة USB!');
-  const drive = data.drives[0], shouldFormat = confirm(`تم اكتشاف الفلاشة (${drive}). هل تريد تهيئتها أولاً؟`);
-  alert((await (await fetch('/api/prepare-usb', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drive, format: shouldFormat }) })).json()).message);
+function downloadExtensionPackage() {
+  const a = document.createElement('a');
+  a.href = '/api/download-extension';
+  a.download = 'dar-alhikma-extension.zip';
+  a.click();
 }
 
 ws.onopen = () => { document.getElementById('connectionStatus').textContent = 'متصل'; ws.send(JSON.stringify({ type: 'register_teacher' })); };
