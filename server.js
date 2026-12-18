@@ -23,15 +23,16 @@ app.post('/api/server-config', (req, res) => {
   students.forEach(st => {
     if (st.ws.readyState === WebSocket.OPEN) {
       st.ws.send(JSON.stringify({ type: 'teacher_info_update', ...serverConfig }));
-      if (typeof req.body.openAccessMode === 'boolean') {
-        st.ws.send(JSON.stringify({ action: req.body.openAccessMode ? 'unlock' : 'wipe_session' }));
-      }
+      if (typeof req.body.openAccessMode === 'boolean') st.ws.send(JSON.stringify({ action: req.body.openAccessMode ? 'unlock' : 'wipe_session' }));
     }
   });
   res.json({ success: true });
 });
 
 app.post('/api/sync-biometrics', async (req, res) => res.json(await directBio.syncDirectBiometrics(() => pushRoster())));
+app.get('/api/bio-logs-preview', async (req, res) => res.json(await directBio.previewDeviceLogsCount()));
+app.post('/api/bio-logs-clear', async (req, res) => res.json(await directBio.executeClearDeviceLogs()));
+
 app.post('/api/import-noor-roster', (req, res) => {
   if (Array.isArray(req.body.students) && req.body.students.length > 0) {
     store.saveRoster(req.body.students); pushRoster();
