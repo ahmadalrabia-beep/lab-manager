@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <button class="btn warning" onclick="closeSettingsModal();openTicketsModal()">🛠️ تذاكر الأعطال</button>
             <button class="btn neutral" onclick="closeSettingsModal();openHealthModal()">🩺 حالة الأجهزة</button>
             <button class="btn teal" onclick="prepareUsbFlash()">💾 تجهيز الفلاشة</button>
+            <button class="btn primary" onclick="if(confirm('إعادة تشغيل المتصفح في جميع الأجهزة؟')) sendGlobalCommand({ action: 'restart_browser' })">♻️ إعادة تشغيل المتصفحات</button>
             <button class="btn danger-outline" onclick="deepCleanAll()">🧹 تنظيف عميق للمتصفحات</button>
             <button class="btn danger" onclick="requestClearBioDevices()">🧹 تصفير ذاكرة البصمة</button>
           </div>
