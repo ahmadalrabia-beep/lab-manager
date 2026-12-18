@@ -4,28 +4,21 @@ require('./server');
 let mainWindow = null;
 let tray = null;
 
-function createSolidTrayIcon() {
-  const size = 16;
-  const buf = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const isBorder = x === 0 || y === 0 || x === size - 1 || y === size - 1;
-      buf[idx] = isBorder ? 255 : 199;     // B
-      buf[idx + 1] = isBorder ? 255 : 132; // G
-      buf[idx + 2] = isBorder ? 255 : 2;   // R (#0284c7)
-      buf[idx + 3] = 255;                  // Alpha (غير شفاف)
-    }
-  }
-  return nativeImage.createFromBuffer(buf, { width: size, height: size });
+async function getAppOfficialIcon() {
+  try {
+    const icon = await app.getFileIcon(process.execPath, { size: 'normal' });
+    if (icon && !icon.isEmpty()) return icon;
+  } catch (e) {}
+  return nativeImage.createEmpty();
 }
 
-function createWindow() {
-  const iconImg = createSolidTrayIcon();
+async function createWindowAndTray() {
+  const officialIcon = await getAppOfficialIcon();
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
-    icon: iconImg,
+    icon: officialIcon,
     title: 'إدارة معامل الحاسب - ثانوية دار الحكمة',
     autoHideMenuBar: true,
     webPreferences: { nodeIntegration: false, contextIsolation: true }
@@ -39,11 +32,8 @@ function createWindow() {
       mainWindow.hide();
     }
   });
-}
 
-function createTray() {
-  const iconImg = createSolidTrayIcon();
-  tray = new Tray(iconImg);
+  tray = new Tray(officialIcon);
   const contextMenu = Menu.buildFromTemplate([
     { label: '🏫 فتح لوحة إدارة المعامل', click: () => mainWindow.show() },
     { type: 'separator' },
@@ -54,7 +44,4 @@ function createTray() {
   tray.on('double-click', () => mainWindow.show());
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  createTray();
-});
+app.whenReady().then(createWindowAndTray);
