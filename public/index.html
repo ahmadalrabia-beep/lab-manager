@@ -8,14 +8,16 @@
 <body>
   <aside class="sidebar">
     <div class="sidebar-brand"><span style="font-size:1.8rem;">🏫</span><div><h2>ثانوية دار الحكمة</h2><small>إدارة المعامل والاختبارات</small></div></div>
-    <div class="nav-section">التحكم الفوري</div>
+    <div class="nav-section">أوضاع التشغيل والدخول</div>
+    <button id="openAccessBtn" class="nav-btn active-amber" onclick="toggleOpenAccessMode()">🔒 الدخول: مقيد للطلاب</button>
     <button class="nav-btn active-red" onclick="sendGlobalCommand({ action: 'lock', message: 'يرجى الانتباه للمعلم' })">⏸️ قفل الشاشات</button>
     <button class="nav-btn" onclick="sendGlobalCommand({ action: 'standby' })">🌙 وضع الاستعداد</button>
     <button class="nav-btn active-green" onclick="sendGlobalCommand({ action: 'unlock' })">▶️ فتح الشاشات</button>
-    <button class="nav-btn active-amber" onclick="resetBatch()">🔄 تصفير الجلسة</button>
+    <button class="nav-btn" onclick="resetBatch()">🔄 تصفير الجلسة</button>
     <button class="nav-btn" onclick="deepCleanAll()">🧹 تنظيف عميق</button>
-    <div class="nav-section">التفاعل والبث</div>
-    <button id="broadcastBtn" class="nav-btn active-blue" onclick="toggleTeacherBroadcast()">📺 بث شاشتي للطلاب</button>
+    <div class="nav-section">التحكم بالمواقع والتفاعل</div>
+    <button class="nav-btn active-blue" onclick="configureAllowedWebsites()">🌐 حصر التصفح بصفحة محددة</button>
+    <button id="broadcastBtn" class="nav-btn" onclick="toggleTeacherBroadcast()">📺 بث شاشتي للطلاب</button>
     <button class="nav-btn" onclick="openWhiteboardModal()">✏️ السبورة البيضاء</button>
     <button class="nav-btn" onclick="sendTickerMessage()">📢 شريط الإعلان</button>
     <button class="nav-btn" onclick="startExamTimer()">⏱️ مؤقت الاختبار</button>
